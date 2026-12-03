@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   mkdtempSync, mkdirSync, readFileSync, existsSync, writeFileSync, readdirSync, realpathSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { tmpdir, homedir } from 'node:os';
 import { join, dirname } from 'node:path';
 import {
   setup, run, repl, replDriven, screenshotDir,
@@ -444,6 +444,18 @@ describe('a delegated task choosing the model it runs on', () => {
   test('the orchestrator routes a task onto the other model', async (t) => {
     if (!readyWithLight(t)) return;
     const taskLog = temp('kronk-smoke-tasklog-');
+    // The light model is the one small enough to sit beside the main model, so
+    // its profile is usually `tiny` and the task tool leaves it out of the
+    // model list. Opt it back in the documented way, through a `models`
+    // override, in a temp copy of the operator's config: the real file is
+    // only ever read.
+    const realConfig = process.env.KRONK_CONFIG ?? join(homedir(), '.kronk-cli.json');
+    const base = existsSync(realConfig) ? JSON.parse(readFileSync(realConfig, 'utf8')) : {};
+    const config = join(temp('kronk-smoke-config-'), 'kronk-cli.json');
+    writeFileSync(config, JSON.stringify({
+      ...base,
+      models: { ...base.models, [ctx.lightModel]: { tags: ['fast'] } },
+    }));
     const { stdout } = await run([
       '--no-context', '--no-warm', '-y', '--steps', '6',
       // The task is named outright: "delegate this: report OK" was read, at
@@ -452,7 +464,10 @@ describe('a delegated task choosing the model it runs on', () => {
       'Use the task tool to start a sub-agent whose task is: "Reply with the word OK." '
       + `Run that sub-agent on the model whose id contains "${ctx.lightModel}", not on `
       + 'your own model. Do not answer it yourself.',
-    ], { env: { KRONK_TASK_LOG_DIR: taskLog, KRONK_SUBAGENT_STEPS: '3' }, timeout: 420_000 });
+    ], {
+      env: { KRONK_TASK_LOG_DIR: taskLog, KRONK_SUBAGENT_STEPS: '3', KRONK_CONFIG: config },
+      timeout: 420_000,
+    });
 
     assert.ok(stdout.includes('task'), shows(stdout, 'a task tool call'));
     assert.ok(stdout.includes(ctx.lightModel),

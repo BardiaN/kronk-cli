@@ -981,6 +981,7 @@ instead — see [Steering a running task](#steering-a-running-task).
 | `/agents` | the sub-agents `task` can delegate to, what each may touch, and the default model |
 | `/tasks [n]` | sub-agent runs this session; with `n`, that one in full |
 | `/mcp` | list attached MCP servers and their tools |
+| `/status` | configuration health: version, server, model, config file and whether it parsed, context file, hooks, MCP, and a list of problems (see [Checking your configuration](#checking-your-configuration)) |
 | `/presets` | saved prompts, each with a one-line preview; run one with `/<name> [extra text]` |
 | `/context` | how much of the context window is used, and any folders you allowed the model to read outside the launch folder |
 | `/theme [dark\|light]` | show or pin the palette, for when the terminal was read wrong |
@@ -999,6 +1000,21 @@ complete as commands too. Matching ignores case. The lists are read when you pre
 model pulled or a session saved since startup is offered without a restart (the model list is the
 one from startup or the last `/model`, never fetched per keystroke). Anything that does not start
 with `/` is a prompt and Tab does nothing there. Piped input is unaffected.
+
+### Checking your configuration
+
+`/status` prints what the session is actually running with and lists anything that is silently
+not working. It reads only state gathered at startup, so it makes no network call and is safe to
+run at any time. Problems it reports:
+
+- the config file exists but is not valid JSON (or not an object), so none of it is active
+- an unknown top-level key in `~/.kronk-cli.json`, with a "did you mean" for near misses
+- hook entries dropped as malformed
+- a hook whose `match` matches no tool name (built-ins, `task`, and connected MCP tools)
+- an MCP server that failed to connect, or connected with zero tools
+- the profile overriding the model's own sampling
+
+Startup output is unchanged; `/status` is the only place these are gathered.
 
 ### Presets
 

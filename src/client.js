@@ -141,10 +141,14 @@ export const DETAIL_TIMEOUT_MS = 2000;
  * null when Kronk will not say. src/profiles.js derives a model's profile from it.
  */
 export async function modelDetail(id, timeoutMs = DETAIL_TIMEOUT_MS) {
+  // An ordinary timer, not AbortSignal.timeout: that one is unref'd, so a
+  // request stalled with nothing else running would let the process exit.
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeoutMs);
   try {
-    const res = await req(`/kronk/models/${encodeURIComponent(id)}`, { signal: AbortSignal.timeout(timeoutMs) });
+    const res = await req(`/kronk/models/${encodeURIComponent(id)}`, { signal: ctl.signal });
     return await res.json();
-  } catch { return null; }
+  } catch { return null; } finally { clearTimeout(timer); }
 }
 
 /** Native Kronk model list: size, projector, validation. */

@@ -114,10 +114,48 @@ const ERASE = '\x1b[K';
 const DIM = '\x1b[2m';
 const RESET = '\x1b[0m';
 
-/** The text as drawn: cut to the room left on the line, so it never wraps. */
+const WIDE = /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6\u{1f300}-\u{1faff}\u{20000}-\u{3fffd}]/u;
+const PICTO = /\p{Extended_Pictographic}/u;
+const MARK = /^[\p{Mn}\p{Me}\p{Cf}]+$/u;
+const segmenter = typeof Intl?.Segmenter === 'function' ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null;
+
+/**
+ * Terminal columns each grapheme of `text` takes, or null when that cannot be
+ * known safely (no segmenter, a control character). Wide, fullwidth and
+ * pictographic characters count 2 (the safe over-estimate), combining marks 0.
+ */
+export function graphemeWidths(text) {
+  if (!segmenter) return null;
+  const out = [];
+  for (const { segment } of segmenter.segment(text)) {
+    // eslint-disable-next-line no-control-regex
+    if (/[\x00-\x1f\x7f-\x9f]/.test(segment)) return null;
+    if (MARK.test(segment)) out.push({ segment, w: 0 });
+    else out.push({ segment, w: WIDE.test(segment) || PICTO.test(segment) ? 2 : 1 });
+  }
+  return out;
+}
+
+/** Display width in columns, or null if unknown. */
+export function displayWidth(text) {
+  const g = graphemeWidths(text);
+  return g && g.reduce((n, x) => n + x.w, 0);
+}
+
+/** The text as drawn: cut to `room` columns so it never wraps; '' if too little room or width unknown. */
 export function fitGhost(text, room) {
   if (room < 4) return '';
-  return text.length <= room ? text : `${text.slice(0, room - 1)}…`;
+  const g = graphemeWidths(text);
+  if (!g) return '';
+  const total = g.reduce((n, x) => n + x.w, 0);
+  if (total <= room) return text;
+  let used = 0;
+  let out = '';
+  for (const { segment, w } of g) {
+    if (used + w > room - 1) break;
+    used += w; out += segment;
+  }
+  return `${out}…`;
 }
 
 /**
@@ -153,9 +191,12 @@ export function attachGhost(rl, input, output) {
     text = '';
   };
 
+  // A resize makes readline repaint the line, which wipes the ghost.
+  output.on('resize', dismiss);
+
   input.prependListener('keypress', (_s, key) => {
     if (!ac && !text) return;
-    if (key?.name === 'tab' && !key.ctrl && !key.meta && shown && ghostVisible({ text, line: rl.line, fresh, enabled: open })) {
+    if (key?.name === 'tab' && !key.ctrl && !key.meta && !key.shift && shown && ghostVisible({ text, line: rl.line, fresh, enabled: open })) {
       const accepted = text;
       dismiss();
       rl.write(accepted);          // readline's own Tab then finds a non-slash line and does nothing

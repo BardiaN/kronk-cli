@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { PassThrough } from 'node:stream';
 import { setImmediate as tick } from 'node:timers/promises';
 import {
-  cleanSuggestion, suggestMessages, worthAsking, requestSuggestion, ghostVisible, fitGhost,
+  displayWidth, cleanSuggestion, suggestMessages, worthAsking, requestSuggestion, ghostVisible, fitGhost,
   INSTRUCTION, MAX_CHARS, MAX_TOKENS,
 } from '../src/suggest.js';
 import { deferredPrompt } from '../src/prompt.js';
@@ -270,5 +270,43 @@ test('undo still works after accepting a suggestion', OPTS, async () => {
   await tick();
   t.input.write('\n');
   assert.equal(await q, '');
+  t.rl.close();
+});
+
+test('the ghost is cut by terminal columns, not code units', () => {
+  assert.equal(displayWidth('abc'), 3);
+  assert.equal(displayWidth('日本語'), 6);
+  assert.equal(displayWidth('a😀b'), 4);
+  assert.equal(displayWidth('e\u0301'), 1);
+  assert.equal(displayWidth('a\x00'), null);
+  for (const text of ['日本語のテストです', '😀😀😀😀😀😀', 'e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301', '👨\u200d👩\u200d👧 family ok']) {
+    for (const room of [4, 5, 6, 7, 9]) {
+      const out = fitGhost(text, room);
+      assert.ok(out === '' || displayWidth(out) <= room, `${text} @${room} -> ${out} (${displayWidth(out)})`);
+    }
+  }
+  assert.equal(fitGhost('日本語のテスト', 6), '日本…');
+  assert.equal(fitGhost('e\u0301e\u0301e\u0301', 3), '');
+});
+
+test('shift+Tab does not accept, and a resize drops the ghost so Tab accepts nothing', OPTS, async () => {
+  const t = term();
+  const q = t.rl.question('> ');
+  t.rl.suggestOffer('run the tests', t.rl.suggestBegin());
+  t.input.write('\x1b[Z');                         // shift+Tab
+  await tick();
+  assert.ok(!t.out().includes('run the tests\x1b[0m\x1b8run'), 'not accepted');
+  t.input.write('\n');
+  assert.equal(await q, '');
+
+  const q2 = t.rl.question('> ');
+  const sig = t.rl.suggestBegin();
+  t.rl.suggestOffer('run the tests', sig);
+  t.output.emit('resize');
+  assert.equal(sig.aborted, true);
+  t.input.write('\t');
+  await tick();
+  t.input.write('\n');
+  assert.equal(await q2, '', 'an invisible suggestion is not accepted');
   t.rl.close();
 });

@@ -1,0 +1,34 @@
+{
+  "id": "ggml-org/Inkling-2-Mini-Q8_0",
+  "desc": "Inkling 2 Mini",
+  "size": 27820099264,
+  "quantization": "Q8_0",
+  "has_projection": true,
+  "metadata": {
+    "general.architecture": "inkling2_loop",
+    "general.name": "Inkling 2 Mini",
+    "general.size_label": "128x1.8B",
+    "inkling2_loop.context_length": "1048576",
+    "inkling2_loop.expert_count": "128",
+    "inkling2_loop.expert_used_count": "8"
+  },
+  "model_config": {
+    "context-window": 131072,
+    "nseq-max": 2
+  },
+  "vram": {
+    "weights": {
+      "total_bytes": 27808121856,
+      "always_active_bytes": 1818117120,
+      "expert_bytes_total": 25990004736
+    },
+    "moe": {
+      "is_moe": true,
+      "expert_count": 128,
+      "expert_used_count": 8,
+      "has_shared_experts": false
+    }
+  },
+  "template": "stem\": \"<|message_system|>\", \"tool\": \"<|message_tool|>\"} -%} {%- macr\n_tool|>\"} -%} {%- macro emit_thinking_effort() -%} {%- set eff =",
+  "_trimmed": "GET /v1/kronk/models/<id>, reduced to the fields src/profiles.js reads; template keeps one line mentioning tools and one mentioning thinking"
+}

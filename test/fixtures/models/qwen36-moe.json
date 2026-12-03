@@ -1,0 +1,36 @@
+{
+  "id": "unsloth/Qwen3.6-35B-A3B-UD-Q4_K_M",
+  "desc": "Qwen3.6-35B-A3B",
+  "size": 22134528992,
+  "quantization": "Q4_K_M",
+  "has_projection": true,
+  "metadata": {
+    "general.architecture": "qwen35moe",
+    "general.base_model.0.repo_url": "https://huggingface.co/Qwen/Qwen3.6-35B-A3B",
+    "general.name": "Qwen3.6-35B-A3B",
+    "general.size_label": "35B-A3B",
+    "general.tags": "[qwen3_5_moe qwen image-text-to-text]",
+    "qwen35moe.context_length": "262144",
+    "qwen35moe.expert_count": "256",
+    "qwen35moe.expert_used_count": "8"
+  },
+  "model_config": {
+    "context-window": 32768,
+    "nseq-max": 2
+  },
+  "vram": {
+    "weights": {
+      "total_bytes": 22123538944,
+      "always_active_bytes": 2555013632,
+      "expert_bytes_total": 19568525312
+    },
+    "moe": {
+      "is_moe": true,
+      "expert_count": 256,
+      "expert_used_count": 8,
+      "has_shared_experts": false
+    }
+  },
+  "template": "endif %} {%- endif %} {%- if tools and tools is iterable and tools is\nelse %} {%- if '</think>' in content %} {%",
+  "_trimmed": "GET /v1/kronk/models/<id>, reduced to the fields src/profiles.js reads; template keeps one line mentioning tools and one mentioning thinking"
+}

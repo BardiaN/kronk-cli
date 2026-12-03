@@ -133,6 +133,24 @@ export async function modelLimits(id) {
   }
 }
 
+/** A model description that takes longer than this is treated as unavailable. */
+export const DETAIL_TIMEOUT_MS = 2000;
+
+/**
+ * The whole `GET /kronk/models/<id>` payload (metadata, config, weights), or
+ * null when Kronk will not say. src/profiles.js derives a model's profile from it.
+ */
+export async function modelDetail(id, timeoutMs = DETAIL_TIMEOUT_MS) {
+  // An ordinary timer, not AbortSignal.timeout: that one is unref'd, so a
+  // request stalled with nothing else running would let the process exit.
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeoutMs);
+  try {
+    const res = await req(`/kronk/models/${encodeURIComponent(id)}`, { signal: ctl.signal });
+    return await res.json();
+  } catch { return null; } finally { clearTimeout(timer); }
+}
+
 /** Native Kronk model list: size, projector, validation. */
 export async function listModelDetails() {
   try {

@@ -981,7 +981,7 @@ instead — see [Steering a running task](#steering-a-running-task).
 | `/agents` | the sub-agents `task` can delegate to, what each may touch, and the default model |
 | `/tasks [n]` | sub-agent runs this session; with `n`, that one in full |
 | `/mcp` | list attached MCP servers and their tools |
-| `/status` | configuration health: version, server, model, config file and whether it parsed, context file, hooks, MCP, and a list of problems (see [Checking your configuration](#checking-your-configuration)) |
+| `/status` | configuration health: version, server, model, config file and whether it parsed, context file, hooks, MCP, each model's profile, and a list of problems (see [Checking your configuration](#checking-your-configuration)) |
 | `/presets` | saved prompts, each with a one-line preview; run one with `/<name> [extra text]` |
 | `/context` | how much of the context window is used, and any folders you allowed the model to read outside the launch folder |
 | `/theme [dark\|light]` | show or pin the palette, for when the terminal was read wrong |
@@ -1077,6 +1077,7 @@ with the repository, so read it as you would any other file you cloned.
 | `KRONK_DISTILL` | `true` | `false` disables tool-output distillation |
 | `KRONK_DISTILL_AT` | `8000` | Characters of output that trigger distillation |
 | `KRONK_SUBAGENTS` | `true` | `false` removes the `task` tool |
+| `KRONK_SPEED_DIR` | `<tmp>/kronk-cli-speed` | Where measured model speed is kept — see [Model profiles](#model-profiles) |
 | `KRONK_SUBAGENT_MODEL` | the main model | Default model for a task that names none itself — substring match, same as `KRONK_MODEL`. A task can pick its own from what Kronk is serving, see [Picking a model per task](#picking-a-model-per-task) |
 | `KRONK_SUBAGENT_STEPS` | `40` | Tool-call cap for one delegated task |
 | `KRONK_TASK_LOG` | `true` | `false` stops writing sub-agent transcripts, and `/tasks` says so |
@@ -1919,12 +1920,69 @@ at startup — and may evict the model the rest of the session is running on. `/
 model each run was on, so a delegation that took a minute longer than the others is explained by
 the list, not a mystery.
 
+Each choice is listed with a one-line profile, so the model can tell which is quick and which is
+strong; see [Model profiles](#model-profiles).
+
 A task's own model gets *its* window and output cap, not the session's, read from that model's own
 limits the first time anything runs on it and kept for the rest of the session — the same
 argument [Context window](#context-window) already makes for `KRONK_SUBAGENT_MODEL`: a 32k
 sub-agent must not compact against the main model's 131k window. A model named that Kronk turns
 out not to be serving any more — unloaded mid-session, say — is not a failed delegation: the task
 still runs, on the same fallback as no `model` at all, with a note saying so in its report.
+
+### Model profiles
+
+A bare model id does not say how the model behaves. `Qwen3.6-35B-A3B` looks bigger than
+`Qwen3.8-27B` but is a mixture of experts that reads about 3B parameters per token, so it is the
+fast one; the dense 27B is slower and stronger; and a 1.5B coder looks like the obvious cheap
+helper and is too weak to drive tools. So kronk-cli builds a **profile** for every chat model Kronk
+serves and shows it to the model choosing where to delegate. It is derived from what Kronk already
+reports for the file (`GET /v1/kronk/models/<id>`, nothing else is contacted), and a model that
+appears later is profiled the next time the list is refreshed, at startup or on `/model`.
+
+```text
+- unsloth/Qwen3.6-35B-A3B-UD-Q4_K_M/AGENT — MoE 35B, ~3B active, fast, vision, ~76 tok/s, 131k ctx
+- unsloth/Qwen3.8-27B-UD-Q4_K_M — dense 27B, deep, vision, 131k ctx: use for changes
+```
+
+The same lines appear under each model in `/models` and `--models` (with time to first token) and
+in `/status`.
+
+| Tag | Derived from |
+|---|---|
+| `fast` | 8B or fewer active parameters per token |
+| `deep` | 20B or more active parameters per token |
+| `long-context` | configured context window of 100k tokens or more |
+| `vision` | Kronk reports a multimodal projector |
+| `code` | "code" or "coder" in the model's tags or name |
+| `tiny` | under 4B parameters in total: not for agent work |
+| `no-tools` | the chat template has no tool calling: not for agent work |
+
+Active parameters come from the size label (`35B-A3B` means 3B active), else from the share of the
+weights a token reads given the expert counts and sizes Kronk reports; a size taken from the file
+rather than the label is shown with `~`. Models tagged `tiny` or `no-tools` are left out of the
+`task` tool's model list.
+
+**Measured speed.** Every response already reports decode tokens per second and time to first
+token. kronk-cli keeps a running average per model, keyed by the model id and its file size (so a
+re-quantised file starts over), in a private directory under the temp folder (`speedDir` in the
+config file, or `KRONK_SPEED_DIR`). Once a model has been used the profile says `~N tok/s`. No
+request is ever made just to measure.
+
+**Override.** Say it yourself in `~/.kronk-cli.json`. `tags` replaces the derived tags, so leaving
+out `tiny` opts a small model in; `note` is appended after the profile. The key is the served id,
+or the id without its `/AGENT` suffix.
+
+```json
+{
+  "models": {
+    "unsloth/Qwen3.8-27B-UD-Q4_K_M": { "tags": ["deep", "code"], "note": "use for changes" },
+    "ggml-org/qwen2.5-coder-1.5b-q8_0": { "tags": ["fast", "code"], "note": "quick one-file edits" }
+  }
+}
+```
+
+`/status` warns about an entry that matches no served model.
 
 ## Plan first
 

@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import { readFile } from 'node:fs/promises';
 import { config, configInfo, DEFAULT_MODEL, applyLimits, shouldPreserveThinking, warnIfInsecure, warnConfigProblems } from './config.js';
 import { statusReport } from './status.js';
+import { refreshProfiles, withinBudget, describeModel, unmatchedOverrides } from './profiles.js';
 import { runInterrupt, drainInterrupts, toolInFlight, resetTools } from './hooks.js';
 import { listModels, listModelDetails, listLoaded, modelLimits, tokenize, modelSeesImages } from './client.js';
 import { pickDefault, chatModels, ensureLoaded } from './boot.js';
@@ -259,7 +260,9 @@ async function boot() {
   // picking one default prefers a tuned /AGENT profile outright, while
   // offering a menu must keep the models that have no profile, because the
   // small fast one a survey should be sent to is usually one of them.
-  setServedModels(chatModels(ids));
+  // Profiling runs beside the model load below and is awaited, bounded, only
+  // when the task tool's list is built: a stalled description must not delay a prompt.
+  const profiling = refreshProfiles(ids);
   servedIds = ids;
 
   if (config.warm) await ensureLoaded(ids);
@@ -268,6 +271,9 @@ async function boot() {
   // than the one asked for. Reading the profile before that point would
   // describe a model this session is not using.
   applyLimits(await modelLimits(config.model));
+
+  await withinBudget(profiling);
+  setServedModels(chatModels(ids));
 
   // The sub-agent model's own profile is no longer resolved here: a task can
   // run on any served model now, not only the one configured for delegation,
@@ -363,6 +369,7 @@ async function showModels() {
     return;
   }
 
+  await withinBudget(refreshProfiles(ids, { details: async () => details }));
   const byId = new Map(details.map((d) => [d.id, d]));
   const live = new Map((Array.isArray(loaded) ? loaded : []).map((l) => [l.id, l]));
   const selected = config.model ?? (ids.includes(DEFAULT_MODEL) ? DEFAULT_MODEL : ids[0]);
@@ -375,9 +382,11 @@ async function showModels() {
     const mark = id === selected ? c.green('●') : c.grey('○');
     const tags = [];
     if (d?.size) tags.push(gb(d.size));
-    if (d?.has_projection) tags.push('vision');
+    if (d?.has_projection && !describeModel(id)) tags.push('vision');
     if (l) tags.push(c.cyan(`loaded ${gb(l.vram_total)}${l.active_streams ? ` · ${l.active_streams} active` : ''}`));
     console.log(`  ${mark} ${id.padEnd(w)}  ${c.grey(tags.join(' · '))}`);
+    const profile = describeModel(id, { ttft: true });
+    if (profile) console.log(c.grey(`    ${' '.repeat(w)}  ${profile}`));
   }
 
   const totalLive = [...live.values()].reduce((a, b) => a + (b.vram_total ?? 0), 0);
@@ -1005,6 +1014,8 @@ async function main() {
         mcpServers: mcp ? [...mcp.servers].map(([name, sv]) => ({ name, tools: sv.tools.length })) : [],
         mcpFailures: mcp?.failures ?? [],
         samplingOverride: config.samplingOverride,
+        profiles: chatModels(servedIds).map((id) => ({ id, line: describeModel(id) })),
+        unmatchedOverrides: unmatchedOverrides(servedIds),
       }).forEach((l) => console.log(c.grey(`  ${l}`)));
       continue;
     }
@@ -1048,6 +1059,7 @@ async function main() {
       // Kronk may be serving something new since boot — a model pulled or
       // unloaded mid-session — so a task's own `model` enum is refreshed from
       // the same list this command just asked for, not left stale from boot.
+      await withinBudget(refreshProfiles(all));
       setServedModels(chatModels(all));
       servedIds = all;
       console.log(c.green(`  switched to ${hit}`));

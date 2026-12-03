@@ -1,0 +1,29 @@
+{
+  "id": "unsloth/Qwen3.8-27B-UD-Q4_K_M",
+  "desc": "Qwen3.8-27B",
+  "size": 16564259744,
+  "quantization": "Q4_K_M",
+  "has_projection": true,
+  "metadata": {
+    "general.architecture": "qwen35",
+    "general.base_model.0.repo_url": "https://huggingface.co/Qwen/Qwen3.8-27B",
+    "general.description": "Renewal of the beloved Qwen model, delivering unmatched intelligence density.",
+    "general.name": "Qwen3.8-27B",
+    "general.size_label": "27B",
+    "general.tags": "[unsloth]",
+    "qwen35.context_length": "262144"
+  },
+  "model_config": {
+    "context-window": 131072,
+    "nseq-max": 2
+  },
+  "vram": {
+    "weights": {
+      "total_bytes": 16553263104,
+      "always_active_bytes": 16553263104,
+      "expert_bytes_total": 0
+    }
+  },
+  "template": "endif %} {%- endif %} {%- if tools and tools is iterable and tools is\nuctions = '' %} {%- if enable_thinking is undefined or enable_thinking",
+  "_trimmed": "GET /v1/kronk/models/<id>, reduced to the fields src/profiles.js reads; template keeps one line mentioning tools and one mentioning thinking"
+}

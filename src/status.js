@@ -5,9 +5,10 @@
 /** Top-level keys `~/.kronk-cli.json` understands (src/config.js, plus `mcpServers` in src/mcp.js). */
 export const KNOWN_KEYS = [
   'autoCompact', 'baseUrl', 'compactAt', 'denyUnapproved', 'distill', 'distillAt', 'hooks',
-  'maxSteps', 'maxTokens', 'mcpServers', 'model', 'modelConfigPath', 'noThink', 'presets',
+  'maxSteps', 'maxTokens', 'mcpServers', 'model', 'modelConfigPath', 'models', 'noThink', 'presets',
   'preserveThinking', 'replayReasoning', 'rescueDir', 'sandboxReadable', 'sessionDir',
-  'showThinking', 'subagentModel', 'subagentSteps', 'subagents', 'suggest', 'taskLog', 'taskLogDir',
+  'showThinking', 'speedDir', 'subagentModel', 'subagentSteps', 'subagents', 'suggest', 'taskLog',
+  'taskLogDir',
   'termBellSeconds', 'termStatus', 'theme', 'token', 'updateCacheFile', 'updateCheck', 'warm',
 ];
 
@@ -53,6 +54,8 @@ export const unknownKeys = (keys = [], known = KNOWN_KEYS) => keys.filter((k) =>
  * @param {Array<{name:string,tools:number}>} [s.mcpServers]  connected servers
  * @param {Array<{name:string,error:string}>} [s.mcpFailures]
  * @param {Array<{param:string,effective:*,model:*}>|null} [s.samplingOverride]
+ * @param {Array<{id:string,line:string|null}>} [s.profiles]  one line per served chat model (src/profiles.js)
+ * @param {string[]} [s.unmatchedOverrides]  `models` keys in the config that no served id matches
  * @returns {string[]} plain lines, no colour; the caller decides how to print them
  */
 export function statusReport(s = {}) {
@@ -111,6 +114,15 @@ export function statusReport(s = {}) {
   if (s.samplingOverride?.length) {
     const named = s.samplingOverride.map((d) => `${d.param} ${d.effective} (model recommends ${d.model})`).join(', ');
     problems.push(`the profile overrides the model's own sampling: ${named}`);
+  }
+
+  for (const k of s.unmatchedOverrides ?? []) {
+    problems.push(`"models" in ${cfg.path} has an entry for "${k}", which Kronk is not serving`);
+  }
+
+  if (s.profiles?.length) {
+    out.push('models');
+    for (const m of s.profiles) out.push(`  ${m.id}${m.line ? ` — ${m.line}` : ''}`);
   }
 
   out.push('');

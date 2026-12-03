@@ -10,7 +10,7 @@ export default [
       sourceType: 'module',
       globals: {
         process: 'readonly', console: 'readonly', fetch: 'readonly',
-        TextDecoder: 'readonly', AbortController: 'readonly',
+        TextDecoder: 'readonly', AbortController: 'readonly', AbortSignal: 'readonly',
         setTimeout: 'readonly', clearTimeout: 'readonly',
         setInterval: 'readonly', clearInterval: 'readonly',
         URL: 'readonly', Buffer: 'readonly',

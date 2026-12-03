@@ -5,6 +5,7 @@ import { startRun } from './tasklog.js';
 import { livePane } from './pane.js';
 import { modelLimits as fetchModelLimits } from './client.js';
 import { resolveModel } from './resolve.js';
+import { describeModel, offerable } from './profiles.js';
 
 /**
  * Sub-agents: one delegated task, one throwaway context.
@@ -95,6 +96,9 @@ let servedModels = null;
  * id, so the property has to be rebuilt whenever the served list changes,
  * and left off entirely when there is no list to build it from.
  */
+/** Most models described line by line in the task tool; the enum itself is never cut. */
+const MAX_LISTED = 12;
+
 function buildTaskTool(models) {
   const properties = {
     agent: {
@@ -108,16 +112,24 @@ function buildTaskTool(models) {
         + 'conversation: what to do, where to look, and exactly what to report back.',
     },
   };
-  if (models?.length) {
+  const offered = models?.filter(offerable);
+  if (offered?.length) {
+    // One line per model, from src/profiles.js: a bare id does not say that a
+    // 35B mixture-of-experts is the quick one and a dense 27B the strong one.
+    const lines = offered.slice(0, MAX_LISTED).map((id) => {
+      const d = describeModel(id, { compact: true });
+      return d ? `- ${id} — ${d}` : `- ${id}`;
+    });
+    if (offered.length > MAX_LISTED) lines.push(`… ${offered.length - MAX_LISTED} more (see the enum)`);
     properties.model = {
       type: 'string',
-      enum: models,
-      description: 'Which model to run this task on, when the default is not the right size '
-        + 'for it. A survey that reads a lot and concludes little wants a small, fast model; '
-        + 'reproducing a failure or making a change wants a large one. Omit it to use the '
+      enum: offered,
+      description: 'Which model to run this task on, when the default is not the right one '
+        + 'for it. A survey that reads a lot and concludes little wants a fast model (few active '
+        + 'parameters); reproducing a failure or making a change wants a deep one. Omit it to use the '
         + "session's own default. Naming a model that is not already loaded costs a real "
         + 'load — seconds, not instant — so only ask for a different one when the task actually '
-        + 'needs it.',
+        + `needs it. Models:\n${lines.join('\n')}`,
     };
   }
   return def('task',

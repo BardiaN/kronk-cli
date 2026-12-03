@@ -184,7 +184,7 @@ export async function tokenize(model, input) {
  *   {type:'done',      calls, finish}
  */
 export async function* streamChat({
-  model, messages, tools, signal, maxTokens, noThink, preserveThinking,
+  model, messages, tools, signal, maxTokens, noThink, preserveThinking, toolChoice,
 }) {
   let res;
   try {
@@ -194,7 +194,7 @@ export async function* streamChat({
       body: JSON.stringify({
         model,
         messages,
-        ...(tools?.length ? { tools, tool_choice: 'auto' } : {}),
+        ...(tools?.length ? { tools, tool_choice: toolChoice ?? 'auto' } : {}),
         stream: true,
         stream_options: { include_usage: true },
         max_completion_tokens: maxTokens,

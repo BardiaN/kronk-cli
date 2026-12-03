@@ -21,25 +21,29 @@
  */
 import readline from 'node:readline';
 import { attachUndo } from './undo.js';
+import { attachGhost } from './suggest.js';
 
 /** What a pending question rejects with when the reader closes under it. */
 export class PromptClosed extends Error {
   constructor() { super('the prompt was closed'); this.name = 'PromptClosed'; }
 }
 
-export function deferredPrompt({ input, output, historySize = 500, onSigint, completer } = {}) {
+export function deferredPrompt({ input, output, historySize = 500, onSigint, completer, suggestions = false } = {}) {
   let rl = null;
   let closed = false;
   let waiting = null;              // the question currently unanswered, if any
   const queued = [];               // lines that arrived with nobody asking
   let steerer = null;              // takes lines typed mid-turn, when one is set
   let undo = null;                 // undo/redo for the line being typed (TTY only)
+  let ghost = null;                // suggested next message as ghost text (TTY only, opt-in)
 
   const open = () => {
     if (rl) return rl;
     rl = readline.createInterface({ input, output, historySize, ...(completer && { completer }) });
     undo = attachUndo(rl, input);
+    if (suggestions) ghost = attachGhost(rl, input, output);
     rl.on('line', (line) => {
+      ghost?.questionClosed();
       if (waiting) { const w = waiting; waiting = null; w.resolve(line); }
       // A waiting question wins: an approval prompt open during a turn gets
       // its answer, never a steering line. The steerer may decline a line.
@@ -47,6 +51,7 @@ export function deferredPrompt({ input, output, historySize = 500, onSigint, com
     });
     rl.on('close', () => {
       closed = true;
+      ghost?.dismiss();
       if (waiting) { const w = waiting; waiting = null; w.reject(new PromptClosed()); }
     });
     // Registered with the interface rather than by the caller, so there is no
@@ -77,11 +82,13 @@ export function deferredPrompt({ input, output, historySize = 500, onSigint, com
         undo?.reset();                                                     // ...and must not be undoable back into the answer
         reader.setPrompt(query);
         reader.prompt();
+        ghost?.questionOpened({ guarded: true });          // never a suggestion where a yes means something
         return new Promise((resolve, reject) => { waiting = { resolve, reject }; })
           .then((line) => { give(); return line; }, (e) => { give(); throw e; });
       }
       if (queued.length) {
         const line = queued.shift();
+        ghost?.dismiss();
         output.write(`${query}${line}\n`);
         return Promise.resolve(line);
       }
@@ -89,8 +96,17 @@ export function deferredPrompt({ input, output, historySize = 500, onSigint, com
       // to redraw the line correctly when it is edited.
       reader.setPrompt(query);
       reader.prompt();
+      ghost?.questionOpened();
       return new Promise((resolve, reject) => { waiting = { resolve, reject }; });
     },
+    /**
+     * Ghost-text suggestion for the next prompt (src/suggest.js). `suggestBegin`
+     * returns the abort signal of the request about to be made, or null when
+     * suggestions are off or there is no terminal; `suggestOffer` hands back its
+     * answer. Both are no-ops until the interface exists.
+     */
+    suggestBegin() { return ghost?.begin() ?? null; },
+    suggestOffer(text, signal) { return ghost?.offer(text, signal) ?? false; },
     /**
      * While set, a line typed with no question open goes to `fn` first; it
      * returns true to take it. Pass null to go back to typing ahead.
@@ -99,6 +115,7 @@ export function deferredPrompt({ input, output, historySize = 500, onSigint, com
     /** Answer the question that is open right now, as though typed. False if none is. */
     answer(line) {
       if (!waiting) return false;
+      ghost?.questionClosed();
       const w = waiting; waiting = null; w.resolve(line);
       return true;
     },

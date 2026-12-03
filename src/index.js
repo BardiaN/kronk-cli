@@ -2,7 +2,7 @@
 import { stdin, stdout } from 'node:process';
 import { homedir } from 'node:os';
 import { readFile } from 'node:fs/promises';
-import { config, configInfo, DEFAULT_MODEL, applyLimits, warnIfInsecure, warnConfigProblems } from './config.js';
+import { config, configInfo, DEFAULT_MODEL, applyLimits, shouldPreserveThinking, warnIfInsecure, warnConfigProblems } from './config.js';
 import { statusReport } from './status.js';
 import { runInterrupt, drainInterrupts, toolInFlight, resetTools } from './hooks.js';
 import { listModels, listModelDetails, listLoaded, modelLimits, tokenize, modelSeesImages } from './client.js';
@@ -17,7 +17,7 @@ import { forRequest } from './reasoning.js';
 import { helpFor } from './help.js';
 import { resolveFileArg, classifyBytes } from './filearg.js';
 import { mentionsFile, parseFileRefs, isBareRef, resolves, buildFileMessage } from './fileref.js';
-import { loadImage, buildContent, textOf, hasImage, warnNoVisionOnce } from './image.js';
+import { loadImage, buildContent, textOf, hasImage, warnNoVisionOnce, forWire } from './image.js';
 import { compact, report } from './compact.js';
 import { loadServers, McpHub, reportFailures } from './mcp.js';
 import { resolveSandbox, sandbox, killAllJobs, TOOLS, consentFile, readGrantLines, session as toolSession } from './tools.js';
@@ -28,6 +28,7 @@ import { PLAN_TOOLS, parsePlanCommand, planPrompt, parsePlanAnswer, planText, im
 import { plan } from './plan.js';
 import { deferredPrompt } from './prompt.js';
 import { completerFor } from './complete.js';
+import { requestSuggestion, worthAsking } from './suggest.js';
 import { AGENTS, setServedModels, taskTools } from './subagent.js';
 import { runLines, transcriptLines, sweep, cleanup } from './tasklog.js';
 import { runSetup, runKronk } from './setup.js';
@@ -407,7 +408,7 @@ const HELP = `
   ${c.bold('/clear')}           reset the conversation
   ${c.bold('/exit')}            quit
 
-  ${c.grey('Tab completes a command and its argument.')}
+  ${c.grey('Tab completes a command and its argument; on an empty prompt it accepts the suggested next message.')}
   ${c.grey('/help <command> explains one command in detail')}
   ${c.dim('while typing: Ctrl-_ undo · Ctrl-^ redo')}
 `;
@@ -594,6 +595,9 @@ async function main() {
     input: stdin,
     output: stdout,
     historySize: 500,
+    // Ghost-text prediction of the next message — src/suggest.js. Only where
+    // a person is typing: never piped, never --auto (/auto is checked per turn).
+    suggestions: config.suggest && !AUTO && stdin.isTTY && stdout.isTTY,
     // Tab on a slash command. Sources are read at Tab time, so they see the
     // model list, presets and sessions as they are then. TTY only.
     completer: completerFor(stdin, {
@@ -809,7 +813,25 @@ async function main() {
       // are the next prompts, in the order they were typed.
       for (const l of steering) rl.feed(l);
     }
+    // The planning phase is followed by a question that guards the work, not
+    // by a prompt; nothing is suggested there. Typed-ahead lines are the next prompts.
+    if (completed && !only && !steering.length && !isAuto() && worthAsking(messages)) suggestNext();
     return completed;
+  };
+
+  // One short background request for the ghost text at the next prompt. Same
+  // model, same messages and tool definitions as a real request so the server's
+  // prompt cache is reused; the prompt cancels it on the first keystroke.
+  const suggestNext = () => {
+    const signal = rl.suggestBegin();
+    if (!signal) return;
+    requestSuggestion({
+      wire: forRequest(messages, isAuto()).map(forWire),
+      tools: [...TOOLS, ...taskTools(0), ...(mcp?.toolDefs() ?? [])],
+      model: config.model,
+      preserveThinking: shouldPreserveThinking(),
+      signal,
+    }).then((text) => rl.suggestOffer(text, signal), () => {});
   };
 
   // The same reset as /clear. A new session id, so the next save cannot

@@ -343,9 +343,13 @@ export async function runTask(args, {
   let modelNote = null;
   if (wanted) {
     if (servedModels) {
-      const resolved = resolveModel(wanted, servedModels);
+      // Only models the tool offers: the enum leaves out tiny and no-tools
+      // ones, and a call that names one anyway must not get around that.
+      const resolved = resolveModel(wanted, servedModels.filter(offerable));
       if (resolved) taskModel = resolved;
-      else modelNote = `note: "${wanted}" is not being served right now — ran on ${short(taskModel)} instead.`;
+      else if (resolveModel(wanted, servedModels)) {
+        modelNote = `note: "${wanted}" is not suited to delegated tasks — ran on ${short(taskModel)} instead.`;
+      } else modelNote = `note: "${wanted}" is not being served right now — ran on ${short(taskModel)} instead.`;
     } else {
       // Nothing to check the name against — a unit test that built `runTask`
       // by hand, or a session where `setServedModels` was never called. The

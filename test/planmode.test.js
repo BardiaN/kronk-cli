@@ -84,3 +84,28 @@ test('plan items are neutralised: escapes, newlines, length', async () => {
   assert.match(implementPrompt('t', plan()), /1\. edit README refactor docs/);
   assert.match(setPlan([{ text: 'y'.repeat(500) }]), /cut to 300/);
 });
+
+test('the planning phase reports nothing as unfinished and carries no "keep working" snapshot', async () => {
+  const stub = await startStub({
+    ids: ['stub/M/AGENT'],
+    turns: [
+      { tool: ['set_plan', { items: [{ text: 'a' }, { text: 'b' }] }] },
+      { text: 'planned' },
+    ],
+  });
+  const saved = [config.baseUrl, console.log];
+  config.baseUrl = stub.url;
+  const lines = [];
+  console.log = () => {};
+  const messages = [{ role: 'system', content: 's' }, { role: 'user', content: 'plan it' }];
+  try {
+    await runTurn({ messages, model: 'stub/M/AGENT', auto: false, only: PLAN_TOOLS, out: (l) => lines.push(l) });
+  } finally {
+    [config.baseUrl, console.log] = saved;
+    stub.close();
+  }
+  assert.ok(!lines.some((l) => /not finished/.test(l)), lines.join('\n'));
+  const tool = messages.find((m) => m.role === 'tool');
+  assert.ok(tool, 'set_plan ran');
+  assert.doesNotMatch(tool.content, /Keep working through/);
+});

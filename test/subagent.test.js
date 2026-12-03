@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { config } from '../src/config.js';
@@ -499,4 +499,33 @@ test('step numbers reach the pane header as well as the transcript', async () =>
   const pane = fakePane();
   await runTask({ agent: 'explore', prompt: 'look' }, { run, out: quiet, pane: () => pane });
   assert.deepEqual(pane.steps, [4]);
+});
+
+test('a task naming a model the tool leaves out cannot land on it, unless an override opts it in', async () => {
+  const { resetProfiles } = await import('../src/profiles.js');
+  const profiles = await import('../src/profiles.js');
+  resetProfiles();
+  const fx = (n) => JSON.parse(readFileSync(new URL(`./fixtures/models/${n}.json`, import.meta.url), 'utf8'));
+  const by = { 'tiny/m': fx('coder-1.5b'), 'ok/m': fx('qwen38-dense') };
+  await profiles.refreshProfiles(Object.keys(by), {
+    details: async () => [],
+    fetchDetail: async (id) => ({ ...by[id], id }),
+  });
+  const run1 = async (want) => {
+    const { run, calls } = stubRun();
+    const out = await runTask({ agent: 'explore', prompt: 'look', model: want }, { run, model: 'main-model', out: quiet });
+    return { out, model: calls[0].model };
+  };
+  setServedModels(['tiny/m', 'ok/m']);
+  const r = await run1('tiny/m');
+  assert.equal(r.model, 'main-model');
+  assert.match(r.out, /^note: "tiny\/m" is not suited/);
+  assert.equal((await run1('ok/m')).model, 'ok/m');
+
+  config.models = { 'tiny/m': { tags: ['code'] } };
+  setServedModels(['tiny/m', 'ok/m']);
+  assert.equal((await run1('tiny/m')).model, 'tiny/m');
+  config.models = {};
+  resetProfiles();
+  resetSubagentState();
 });

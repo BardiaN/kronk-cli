@@ -43,6 +43,13 @@ test('/model completes served model ids, replacing only the argument', () => {
   assert.deepEqual(complete('/model ', sources), [sources.models(), '']);
 });
 
+test('/model matches any substring of an id, as /model itself does, prefix matches first', () => {
+  const ids = { models: () => ['unsloth/Qwen3-35B/AGENT', 'unsloth/Llama', 'quick'] };
+  assert.deepEqual(complete('/model q', ids), [['quick', 'unsloth/Qwen3-35B/AGENT'], 'q']);
+  assert.deepEqual(complete('/model QWEN', ids)[0], ['unsloth/Qwen3-35B/AGENT']);
+  assert.deepEqual(complete('/help mod', sources)[0], ['model', 'models'], 'other arguments stay prefix-only');
+});
+
 test('/model with no match offers nothing', () => {
   assert.deepEqual(complete('/model zzz', sources), [[], 'zzz']);
 });

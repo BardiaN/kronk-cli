@@ -102,3 +102,21 @@ test('--no-term-status parses', () => {
   assert.equal(parseArgv(['--no-term-status']).noTermStatus, true);
   assert.equal(parseArgv([]).noTermStatus, false);
 });
+
+test('a cancelled /plan question leaves the terminal idle, not working', async () => {
+  const { settlePlanAnswer } = await import('../src/planmode.js');
+  for (const choice of ['cancel']) {
+    const s = tty();
+    const t = termStatus({ stream: s, env: { TERM: 'xterm' } });
+    t.working(); t.approval();
+    settlePlanAnswer(t, choice);
+    const tail = s.out.at(-1);
+    assert.ok(tail.includes(TITLES.ready) && tail.includes(clearProgressSeq()), JSON.stringify(tail));
+  }
+  const s = tty();
+  const t = termStatus({ stream: s, env: { TERM: 'xterm' } });
+  t.approval();
+  const n = s.out.length;
+  settlePlanAnswer(t, 'keep');
+  assert.equal(s.out.length, n, 'an accepted plan leaves it to the turn that follows');
+});

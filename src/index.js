@@ -25,7 +25,7 @@ import { resolveSandbox, sandbox, killAllJobs, TOOLS, consentFile, readGrantLine
 import { readPromptHead, readPromptChoices, parseReadAnswer } from './readaccess.js';
 import { parseArgv } from './argv.js';
 import { resolveApprovalMode, decideApproval } from './approval.js';
-import { PLAN_TOOLS, parsePlanCommand, planPrompt, parsePlanAnswer, planText, implementPrompt } from './planmode.js';
+import { PLAN_TOOLS, settlePlanAnswer, parsePlanCommand, planPrompt, parsePlanAnswer, planText, implementPrompt } from './planmode.js';
 import { plan } from './plan.js';
 import { deferredPrompt } from './prompt.js';
 import { completerFor } from './complete.js';
@@ -874,9 +874,10 @@ async function main() {
     planQuestion = true;
     try {
       a = await rl.question(c.yellow('  implement? [y] here, keeping this conversation  [c] clear context first  [n] cancel '), { fresh: true });
-    } catch { return; }
-    finally { planQuestion = false; term.working(); }
+    } catch { settlePlanAnswer(term, 'cancel'); return; }
+    finally { planQuestion = false; }
     const choice = parsePlanAnswer(a);
+    settlePlanAnswer(term, choice);
     if (choice === 'cancel') { console.log(c.grey('  cancelled — nothing was changed')); return; }
     if (choice === 'clear') {
       clearConversation();

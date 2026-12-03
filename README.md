@@ -970,7 +970,7 @@ instead — see [Steering a running task](#steering-a-running-task).
 
 | Command | |
 |---|---|
-| `/help` | list these commands |
+| `/help [command]` | list these commands; with a command, its usage and details (`/help model`) |
 | `/models` | what Kronk is serving, with sizes and what is resident |
 | `/model <id>` | switch model — substring match, `/AGENT` preferred; re-reads that model's window and caps |
 | `/file <path>` | add a file to the conversation as context (also usable inside a sentence); an image (PNG, JPEG, WebP or GIF, recognised by its bytes) is attached to your next message instead (see [Images](#images)). The path may be quoted, start with `~`, or omit a hidden image extension, and may be outside the launch folder: typing it is your consent |

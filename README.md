@@ -1070,7 +1070,7 @@ Entries may be absolute or `~`-relative, and one that no longer exists is ignore
 
 ## Hooks
 
-Run your own commands before and after a tool call, from `~/.kronk-cli.json`:
+Run your own commands before and after a tool call, or when you interrupt a turn, from `~/.kronk-cli.json`:
 
 ```json
 {
@@ -1117,6 +1117,24 @@ process.stdin.on('data', (d) => { s += d; }).on('end', () => {
   }
 });
 ```
+
+### `interrupt`
+
+Run a command when you press Ctrl-C to stop a turn:
+
+```json
+{ "hooks": { "interrupt": [ { "command": "notify-send 'kronk stopped'", "timeout": 5 } ] } }
+```
+
+It gets `{ "event": "interrupt", "cwd": "...", "model": "...", "tool": "bash" }` on stdin
+(`tool` is the tool call in flight, or `null` between calls; for a sub-agent it is the `task`
+call) and `KRONK_EVENT=interrupt` in the environment. `match` and `onFailure` do not apply.
+
+It is a notification only: the exit code changes nothing, output is discarded, and the prompt
+comes back at once. A hook still running after `timeout` seconds (default 10) is killed along with
+its child processes. It fires once per interrupt, in the main REPL and in one-shot runs; a
+sub-agent's work stops with the turn that started it and does not fire it again. It does not run
+when a turn simply finishes. An invalid entry is ignored like the other phases.
 
 ---
 

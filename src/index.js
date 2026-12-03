@@ -2,7 +2,8 @@
 import { stdin, stdout } from 'node:process';
 import { homedir } from 'node:os';
 import { readFile } from 'node:fs/promises';
-import { config, DEFAULT_MODEL, applyLimits, warnIfInsecure, warnConfigProblems } from './config.js';
+import { config, configInfo, DEFAULT_MODEL, applyLimits, warnIfInsecure, warnConfigProblems } from './config.js';
+import { statusReport } from './status.js';
 import { runInterrupt, drainInterrupts, toolInFlight, resetTools } from './hooks.js';
 import { listModels, listModelDetails, listLoaded, modelLimits, tokenize, modelSeesImages } from './client.js';
 import { pickDefault, chatModels, ensureLoaded } from './boot.js';
@@ -395,6 +396,7 @@ const HELP = `
   ${c.bold('/agents')}          sub-agents you can delegate to with the task tool
   ${c.bold('/tasks [n]')}       sub-agent runs this session; with n, one in full
   ${c.bold('/mcp')}             list attached MCP servers and their tools
+  ${c.bold('/status')}          configuration health: config file, hooks, MCP, unknown keys
   ${c.bold('/presets')}         saved prompts; run one with /<name> [extra text]
   ${c.bold('/context')}         how much of the context window is used
   ${c.bold('/theme [d|l]')}     dark or light palette, for when the terminal guessed wrong
@@ -963,6 +965,18 @@ async function main() {
         console.log(c.green(`  ● ${name}`) + c.grey(` · ${server.tools.length} tools`));
         for (const t of server.tools) console.log(c.grey(`      ${name}__${t.name}`));
       }
+      continue;
+    }
+    if (input === '/status') {
+      statusReport({
+        version: VERSION, baseUrl: config.baseUrl, model: config.model, config: configInfo,
+        contextFile: ctx?.agentFile ?? null, hooks: config.hooks,
+        toolNames: [...TOOLS, ...taskTools(0), ...(mcp?.toolDefs() ?? [])].map((t) => t.function.name),
+        mcpRequested: Boolean(MCP_ON),
+        mcpServers: mcp ? [...mcp.servers].map(([name, sv]) => ({ name, tools: sv.tools.length })) : [],
+        mcpFailures: mcp?.failures ?? [],
+        samplingOverride: config.samplingOverride,
+      }).forEach((l) => console.log(c.grey(`  ${l}`)));
       continue;
     }
     if (input === '/compact') {

@@ -12,19 +12,29 @@ const MODEL_CONFIG = join(homedir(), '.kronk', 'models', 'model_config.yaml');
 /** Problems found while reading the config file, printed once at startup. */
 export const configProblems = [];
 
+/** What became of the config file, for `/status`: its path, whether it parsed, and its top-level keys. */
+export const configInfo = { path: RC, state: 'missing', keys: [] };
+
 function fileConfig() {
   let text;
   try { text = readFileSync(RC, 'utf8'); }
   catch (e) {
     // No file is the normal state of a fresh install; anything else is not.
+    if (e.code !== 'ENOENT') configInfo.state = 'unreadable';
     if (e.code !== 'ENOENT') configProblems.push(`could not read ${RC} (${e.message}). Nothing from it is active.`);
     return {};
   }
   try {
     const parsed = JSON.parse(text);
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      configInfo.state = 'ok';
+      configInfo.keys = Object.keys(parsed);
+      return parsed;
+    }
+    configInfo.state = 'invalid';
     configProblems.push(`${RC} must hold a JSON object. Nothing from it is active: hooks, presets and settings use their defaults.`);
   } catch (e) {
+    configInfo.state = 'invalid';
     configProblems.push(`${RC} is not valid JSON (${e.message}). Hooks, presets and settings from it are NOT active; defaults are used. Fix the file and restart.`);
   }
   return {};

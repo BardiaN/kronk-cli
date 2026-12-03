@@ -20,6 +20,7 @@
  * readline's own, exactly as before.
  */
 import readline from 'node:readline';
+import { attachUndo } from './undo.js';
 
 /** What a pending question rejects with when the reader closes under it. */
 export class PromptClosed extends Error {
@@ -32,10 +33,12 @@ export function deferredPrompt({ input, output, historySize = 500, onSigint } = 
   let waiting = null;              // the question currently unanswered, if any
   const queued = [];               // lines that arrived with nobody asking
   let steerer = null;              // takes lines typed mid-turn, when one is set
+  let undo = null;                 // undo/redo for the line being typed (TTY only)
 
   const open = () => {
     if (rl) return rl;
     rl = readline.createInterface({ input, output, historySize });
+    undo = attachUndo(rl, input);
     rl.on('line', (line) => {
       if (waiting) { const w = waiting; waiting = null; w.resolve(line); }
       // A waiting question wins: an approval prompt open during a turn gets
@@ -71,6 +74,7 @@ export function deferredPrompt({ input, output, historySize = 500, onSigint } = 
         const parked = queued.splice(0);
         const give = () => queued.unshift(...parked);
         if (input?.isTTY) reader.write(null, { ctrl: true, name: 'u' });   // half-typed text is not an answer either
+        undo?.reset();                                                     // ...and must not be undoable back into the answer
         reader.setPrompt(query);
         reader.prompt();
         return new Promise((resolve, reject) => { waiting = { resolve, reject }; })

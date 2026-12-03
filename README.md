@@ -829,6 +829,18 @@ piped stdin, the two are concatenated.
 
 `Ctrl-C` aborts the in-flight response and the tool loop without killing the session.
 
+### Undo while typing
+
+At the REPL prompt, `Ctrl-_` undoes the last edit to the line you are typing and `Ctrl-^` redoes
+it. Most terminals send the same byte for `Ctrl-_`, `Ctrl-/` and `Ctrl--`, so use whichever is
+easiest to press. This is Node's own readline undo, available on Node 20 and later; `Ctrl-Z` is
+untouched and still suspends the process.
+
+Readline records one step per typed character, which made a large paste painful to take back.
+kronk-cli folds everything that arrives in one burst into a single step, so a paste you did not
+mean to make is gone with one `Ctrl-_`. Typed characters are still undone one at a time. Piped
+input is not affected.
+
 ### Steering a running task
 
 In the interactive REPL you do not have to wait for a turn to finish, or abort it, to change its

@@ -398,6 +398,8 @@ const HELP = `
   ${c.bold('/resume [n]')}      list saved sessions for this directory; with n, load one
   ${c.bold('/clear')}           reset the conversation
   ${c.bold('/exit')}            quit
+
+  ${c.dim('while typing: Ctrl-_ undo · Ctrl-^ redo')}
 `;
 
 /**

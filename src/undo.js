@@ -29,16 +29,21 @@ export function undoStack(rl) {
 
 export function attachUndo(rl, input) {
   if (!input?.isTTY) return null;
-  const stack = undoStack(rl);
-  if (!stack) return null;
+  if (!undoStack(rl)) return null;
 
+  // Readline swaps in a fresh array after every submitted line, so the stack
+  // is looked up on each use; holding the first one works for one prompt only.
   let tick = 0;
   let scheduled = false;
   let burstTick = -1;
   let burstBase = 0;                 // stack length before the burst's first keypress
-  let seen = stack.length;           // stack length after the previous keypress
+  let seen = 0;                      // stack length after the previous keypress
+  let last = undoStack(rl);          // the array `seen` describes
 
   input.on('keypress', (_s, key) => {
+    const stack = undoStack(rl);
+    if (!stack) return;
+    if (stack !== last) { last = stack; seen = 0; burstTick = -1; }   // a new array starts empty
     if (!scheduled) { scheduled = true; setImmediate(() => { tick++; scheduled = false; }); }
     if (key?.sequence === '\x1f' || key?.sequence === '\x1e') { seen = stack.length; return; }   // undo, redo
     if (burstTick !== tick) { burstTick = tick; burstBase = seen; }
@@ -46,5 +51,5 @@ export function attachUndo(rl, input) {
     if (stack.length > burstBase + 1) stack.length = burstBase + 1;
     seen = stack.length;
   });
-  return { reset: () => { stack.length = 0; seen = 0; } };
+  return { reset: () => { const stack = undoStack(rl); if (stack) stack.length = 0; seen = 0; } };
 }

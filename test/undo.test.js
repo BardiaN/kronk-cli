@@ -80,3 +80,37 @@ test('a piped (non-TTY) input is never hooked', OPTS, async () => {
   assert.equal(typeof (await answer), 'string');
   p.close();
 });
+
+test('a paste is one undo step on every prompt of a session, and reset reaches the live stack', OPTS, async () => {
+  const { input, output } = tty();
+  const p = deferredPrompt({ input, output });
+  for (const line of ['one', 'two', 'three']) {
+    const answer = p.question('> ');
+    input.write('hi ');
+    await tick();
+    input.write('a big pasted paragraph');
+    await tick();
+    input.write(UNDO);                 // the whole paste, not one character
+    await tick();
+    input.write('!\n');
+    assert.equal(await answer, 'hi !', line);
+  }
+  p.close();
+});
+
+test('reset empties the stack readline holds now, not the one it had at attach', OPTS, async () => {
+  const { attachUndo } = await import('../src/undo.js');
+  const { input, output } = tty();
+  const rl = readline.createInterface({ input, output });
+  const undo = attachUndo(rl, input);
+  const lines = [];
+  rl.on('line', (l) => lines.push(l));
+  input.write('first\n');
+  await tick();
+  input.write('second');
+  await tick();
+  assert.ok(undoStack(rl).length > 0);
+  undo.reset();
+  assert.equal(undoStack(rl).length, 0);
+  rl.close();
+});

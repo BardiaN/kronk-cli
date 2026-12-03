@@ -59,7 +59,13 @@ export function complete(line, sources = {}) {
 
   // A bare `/help /mo` is as good as `/help mo`.
   const part = command === 'help' ? rest.replace(/^\//, '') : rest;
-  const hits = options.filter((o) => startsWith(o, part));
+  // `/model` takes any substring of an id (src/resolve.js), so its Tab does
+  // too, prefix matches first. Readline only inserts text when every hit
+  // extends what was typed, so a substring hit is listed, not spliced in.
+  const hits = command === 'model'
+    ? [...options.filter((o) => startsWith(o, part)),
+       ...options.filter((o) => !startsWith(o, part) && lower(o).includes(lower(part)))]
+    : options.filter((o) => startsWith(o, part));
   return [hits, part];
 }
 

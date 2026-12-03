@@ -994,7 +994,8 @@ instead — see [Steering a running task](#steering-a-running-task).
 ### Tab completion
 
 At a terminal, <kbd>Tab</kbd> completes a slash command and its argument: `/mo` offers `/model` and
-`/models`; `/model q` the served model ids that start with it; `/resume` this directory's saved
+`/models`; `/model q` the served model ids containing it (the same substring `/model` accepts, so it
+finds `unsloth/Qwen…`; matches are listed, not typed for you); `/resume` this directory's saved
 session ids; `/theme` `dark` and `light`; `/steps` `off`; `/help` the command names. Preset names
 complete as commands too. Matching ignores case. The lists are read when you press Tab, so a
 model pulled or a session saved since startup is offered without a restart (the model list is the

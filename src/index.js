@@ -14,6 +14,7 @@ import { c, banner, statusLine, contextLines } from './ui.js';
 import { resolveTheme, theme, useTheme } from './theme.js';
 import { projectContext } from './context.js';
 import { forRequest } from './reasoning.js';
+import { helpFor } from './help.js';
 import { resolveFileArg, classifyBytes } from './filearg.js';
 import { mentionsFile, parseFileRefs, isBareRef, resolves, buildFileMessage } from './fileref.js';
 import { loadImage, buildContent, textOf, hasImage, warnNoVisionOnce } from './image.js';
@@ -407,6 +408,7 @@ const HELP = `
   ${c.bold('/exit')}            quit
 
   ${c.grey('Tab completes a command and its argument.')}
+  ${c.grey('/help <command> explains one command in detail')}
   ${c.dim('while typing: Ctrl-_ undo · Ctrl-^ redo')}
 `;
 
@@ -874,6 +876,11 @@ async function main() {
 
     if (input === '/exit' || input === '/quit') { killAllJobs(); break; }
     if (input === '/help') { console.log(HELP); continue; }
+    if (input.startsWith('/help ')) {
+      const h = helpFor(input.slice(6));
+      h.lines.forEach((l) => console.log(h.found ? `  ${l}` : c.red(`  ${l}`)));
+      continue;
+    }
     if (input === '/clear') {
       clearConversation();
       console.log(c.grey('  conversation cleared'));

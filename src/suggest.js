@@ -79,7 +79,6 @@ export async function requestSuggestion({
   if (signal?.aborted) return '';
   signal?.addEventListener('abort', stop, { once: true });
   const timer = setTimeout(stop, timeoutMs);
-  timer.unref?.();
   let text = '';
   try {
     for await (const ev of stream({

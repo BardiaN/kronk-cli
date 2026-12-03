@@ -17,9 +17,13 @@
  */
 import { streamChat } from './client.js';
 import { cleanItemText } from './plan.js';
+import { mentionsFile } from './fileref.js';
 
 /** Longest suggestion kept, in characters. */
 export const MAX_CHARS = 160;
+/** Most recent messages, and most characters in all, that the request carries. */
+export const MAX_CONTEXT_MESSAGES = 8;
+export const MAX_CONTEXT_CHARS = 6000;
 /** Output cap for the request: about 20 words. */
 export const MAX_TOKENS = 40;
 /** A suggestion that takes longer than this is not worth waiting for. */
@@ -34,20 +38,45 @@ export const INSTRUCTION = [
 /**
  * The model's reply made safe to draw and to put in the input line: control
  * characters and ANSI sequences gone, one line, no wrapping quotes, capped.
- * Empty when nothing usable is left. A reply that starts with `/` is dropped:
- * accepted and Entered it would run a command the user never typed.
+ * Empty when nothing usable is left. A reply that mentions a slash command or
+ * a `/file` reference anywhere is dropped: accepted and Entered it would run a
+ * command, or read a file outside the launch folder, that the user never typed.
  */
 export function cleanSuggestion(raw, max = MAX_CHARS) {
   let s = String(raw ?? '').trim().split(/\r?\n/).find((l) => l.trim()) ?? '';
   s = cleanItemText(s).replace(/^(["'`“‘])(.*)(["'`”’])$/, '$2').trim();
   if (s.length > max) s = `${s.slice(0, max - 1).trimEnd()}…`;
-  if (!s || s.startsWith('/')) return '';
+  if (!s || mentionsFile(s) || mentionsCommand(s)) return '';
   return s;
 }
 
-/** The conversation as it goes on the wire, plus the instruction as a final user message. */
-export function suggestMessages(wire) {
-  return [...wire, { role: 'user', content: INSTRUCTION }];
+/** A slash at the start or after whitespace (`/auto`, `then /exit`, `\\/file`): anything the REPL could act on. */
+const mentionsCommand = (s) => /(^|\s)\\?\/\S/.test(s);
+
+const textOf = (content) => (typeof content === 'string' ? content
+  : Array.isArray(content) ? content.map((p) => (typeof p === 'string' ? p : p?.text ?? '')).join(' ') : '');
+
+/**
+ * The request's messages: the last few user and assistant turns as plain text
+ * inside one user message (no system prompt, no tool calls or results, each
+ * cut and the total capped), then the instruction. Kronk renders a different
+ * prompt when tools are absent or `tool_choice` is `none`, so nothing here can
+ * reuse the real turn's cache; what keeps the background request cheap on a
+ * long conversation is that it stays small.
+ */
+export function suggestMessages(wire, { maxMessages = MAX_CONTEXT_MESSAGES, maxChars = MAX_CONTEXT_CHARS } = {}) {
+  const turns = [];
+  let budget = maxChars;
+  for (let i = wire.length - 1; i >= 0 && turns.length < maxMessages && budget > 0; i -= 1) {
+    const m = wire[i];
+    if (m.role !== 'user' && m.role !== 'assistant') continue;
+    let t = textOf(m.content).trim();
+    if (!t) continue;
+    if (t.length > budget) t = `…${t.slice(t.length - budget)}`;
+    budget -= t.length;
+    turns.unshift(`${m.role === 'user' ? 'User' : 'Assistant'}: ${t}`);
+  }
+  return [{ role: 'user', content: `Recent conversation:\n\n${turns.join('\n\n')}\n\n${INSTRUCTION}` }];
 }
 
 /**
@@ -67,12 +96,12 @@ export function worthAsking(messages) {
  * went wrong: a failed request, a timeout, an abort, an empty reply. The
  * caller never needs a catch. `stream` is injectable for tests.
  *
- * The tool definitions are the real request's, with `tool_choice: none`, so
- * the prompt prefix the server renders is the same one it already cached for
- * the turn; dropping them would change the system block and miss the cache.
+ * No tool definitions are sent: the server renders a different prompt for
+ * `tool_choice: none`, so the turn's cache is not reused either way, and a
+ * request without tools is the shorter one.
  */
 export async function requestSuggestion({
-  wire, tools, model, signal, preserveThinking = false, timeoutMs = TIMEOUT_MS, stream = streamChat,
+  wire, model, signal, preserveThinking = false, timeoutMs = TIMEOUT_MS, stream = streamChat,
 }) {
   const ac = new AbortController();
   const stop = () => ac.abort();
@@ -84,8 +113,6 @@ export async function requestSuggestion({
     for await (const ev of stream({
       model,
       messages: suggestMessages(wire),
-      tools,
-      toolChoice: 'none',
       signal: ac.signal,
       maxTokens: MAX_TOKENS,
       noThink: true,

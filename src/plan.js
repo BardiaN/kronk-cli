@@ -29,6 +29,8 @@ export function cleanItemText(raw) {
     .replace(/\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?|\x1b[@-_]|\x9b[0-?]*[ -/]*[@-~]/g, '')
     // eslint-disable-next-line no-control-regex
     .replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]+/g, ' ')
+    // bidirectional overrides and isolates, marks, and zero-width characters
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g, '')
     .replace(/ {2,}/g, ' ')
     .trim();
 }

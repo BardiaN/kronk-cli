@@ -4,7 +4,7 @@ import { PassThrough } from 'node:stream';
 import { setImmediate as tick } from 'node:timers/promises';
 import {
   displayWidth, cleanSuggestion, suggestMessages, worthAsking, requestSuggestion, ghostVisible, fitGhost,
-  INSTRUCTION, MAX_CHARS, MAX_TOKENS,
+  INSTRUCTION, MAX_CHARS, MAX_TOKENS, MAX_CONTEXT_CHARS, MAX_CONTEXT_MESSAGES,
 } from '../src/suggest.js';
 import { deferredPrompt } from '../src/prompt.js';
 import { completerFor } from '../src/complete.js';
@@ -35,12 +35,40 @@ test('a suggestion is capped', () => {
   assert.ok(s.endsWith('…'));
 });
 
-test('the request is the conversation plus one instruction, untouched before it', () => {
-  const wire = [{ role: 'system', content: 's' }, { role: 'user', content: 'u' }, { role: 'assistant', content: 'a' }];
+test('the request is a bounded plain-text window of recent turns plus the instruction', () => {
+  const wire = [{ role: 'system', content: 'SYS' }, { role: 'user', content: 'u' },
+    { role: 'assistant', content: '', tool_calls: [{ id: '1' }] }, { role: 'tool', content: 'TOOLOUT' },
+    { role: 'assistant', content: 'a' }];
   const out = suggestMessages(wire);
-  assert.deepEqual(out.slice(0, 3), wire);
-  assert.deepEqual(out[3], { role: 'user', content: INSTRUCTION });
-  assert.equal(wire.length, 3, 'the caller\'s array is not modified');
+  assert.equal(out.length, 1);
+  assert.equal(out[0].role, 'user');
+  assert.match(out[0].content, /User: u\n\nAssistant: a\n\n/);
+  assert.ok(out[0].content.endsWith(INSTRUCTION));
+  assert.doesNotMatch(out[0].content, /SYS|TOOLOUT/);
+  assert.equal(wire.length, 5, 'the caller\'s array is not modified');
+});
+
+test('a long conversation is cut to the last messages and a character budget', () => {
+  const wire = Array.from({ length: 50 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: `m${i} ${'x'.repeat(3000)}` }));
+  const body = suggestMessages(wire)[0].content;
+  assert.ok(body.length <= MAX_CONTEXT_CHARS + 1000, `${body.length}`);
+  assert.match(body, /m49 /);
+  assert.doesNotMatch(body, /m10 /);
+  assert.ok((body.match(/^(User|Assistant): /gm) ?? []).length <= MAX_CONTEXT_MESSAGES);
+});
+
+test('a suggestion that mentions /file or a command anywhere is dropped', () => {
+  for (const bad of ['compare it with /file /etc/hosts', 'compare it with /file "/etc/passwd"', 'read this /file',
+    'READ /FILE /etc/hosts', 'then run /exit', 'try \\/file x']) {
+    assert.equal(cleanSuggestion(bad), '', bad);
+  }
+  assert.equal(cleanSuggestion('ok\n/auto'), 'ok');
+  assert.equal(cleanSuggestion('/FILE x'), '');
+  assert.equal(cleanSuggestion('look in src/file handling'), 'look in src/file handling');
+});
+
+test('bidi and zero-width characters are stripped', () => {
+  assert.equal(cleanSuggestion('run\u202etxt.exe\u202c the\u200b tests\u2066\u2069\ufeff'), 'runtxt.exe the tests');
 });
 
 test('only a finished answer is worth a suggestion', () => {
@@ -76,15 +104,15 @@ test('requestSuggestion sends the small, tool-less, no-reasoning request and cle
     yield { type: 'text', value: 'tests"\nignored' };
     yield { type: 'done', calls: [], finish: 'stop' };
   };
-  const tools = [{ function: { name: 'x' } }];
   const text = await requestSuggestion({
-    wire: [{ role: 'system', content: 's' }, { role: 'assistant', content: 'a' }], tools, model: 'm', stream,
+    wire: [{ role: 'system', content: 's' }, { role: 'assistant', content: 'a' }], model: 'm', stream,
   });
   assert.equal(text, 'run the tests');
   assert.equal(seen.maxTokens, MAX_TOKENS);
   assert.equal(seen.noThink, true);
-  assert.equal(seen.toolChoice, 'none');
-  assert.equal(seen.tools, tools, 'same tool definitions, so the prompt prefix matches');
+  assert.equal(seen.tools, undefined, 'no tool definitions: they would not reuse the cache anyway');
+  assert.equal(seen.toolChoice, undefined);
+  assert.equal(seen.messages.length, 1);
   assert.equal(seen.model, 'm');
 });
 

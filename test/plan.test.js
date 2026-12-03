@@ -356,3 +356,8 @@ test('a plan does not leak into the next turn', async () => {
   assert.equal(plan().length, 0, 'runTurn starts every turn with a clean sheet');
   assert.equal(snapshots(sent[0]).length, 0);
 });
+
+test('cleanItemText strips bidi overrides and zero-width characters', async () => {
+  const { cleanItemText } = await import('../src/plan.js');
+  assert.equal(cleanItemText('a‮b‬​c⁦d⁩‎‏﻿e'), 'abcde');
+});

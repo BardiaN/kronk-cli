@@ -829,14 +829,14 @@ async function main() {
   };
 
   // One short background request for the ghost text at the next prompt. Same
-  // model, same messages and tool definitions as a real request so the server's
-  // prompt cache is reused; the prompt cancels it on the first keystroke.
+  // model, a small tool-less window of the recent conversation (the server does
+  // not share its prompt cache with tool-less requests); the prompt cancels it
+  // on the first keystroke.
   const suggestNext = () => {
     const signal = rl.suggestBegin();
     if (!signal) return;
     requestSuggestion({
       wire: forRequest(messages, isAuto()).map(forWire),
-      tools: [...TOOLS, ...taskTools(0), ...(mcp?.toolDefs() ?? [])],
       model: config.model,
       preserveThinking: shouldPreserveThinking(),
       signal,

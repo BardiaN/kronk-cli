@@ -69,3 +69,12 @@ export function implementPrompt(task, items) {
     'Start by calling set_plan with these steps, then work through them and mark each one done as you finish it.',
   ].join('\n');
 }
+
+/**
+ * Leave the terminal idle when the approval question ends without a turn
+ * after it (cancelled, or Ctrl-C). An accepted plan starts a turn, which
+ * marks the terminal working by itself.
+ */
+export function settlePlanAnswer(term, choice) {
+  if (choice === 'cancel') term.ready();
+}

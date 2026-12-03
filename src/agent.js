@@ -177,6 +177,9 @@ export async function runTurn({
   // already in the prompt prefix, and rewriting history is what evicts the
   // prompt cache — see `carryChecklist`.
   if (usePlan) clearPlan();
+  // The planning phase writes a plan that is all todo on purpose: nothing to
+  // report as unfinished, and nothing to tell the model to work through.
+  const tracking = usePlan && !only;
 
   for (;;) {
     step += 1;
@@ -189,7 +192,7 @@ export async function runTurn({
         content: depth
           ? `(stopped: the sub-agent reached its step cap of ${maxSteps} before finishing)`
           : '(stopped: step cap reached)' });
-      return endTurn(messages, { out, plan: usePlan });
+      return endTurn(messages, { out, plan: tracking });
     }
     let sp = quiet ? null : spinner(depth ? 'sub-agent' : 'thinking');
     let text = '';
@@ -316,13 +319,13 @@ export async function runTurn({
       // keep going — but only when nobody is watching, and only twice: past
       // that the model is not going to finish, and looping is worse than
       // reporting what is left.
-      if (usePlan && auto && openItems().length && nudges < MAX_NUDGES) {
+      if (tracking && auto && openItems().length && nudges < MAX_NUDGES) {
         nudges += 1;
         pushNudge(messages);
         out(c.yellow(`  ⚠ ${openItems().length} checklist items still open — continuing`));
         continue;
       }
-      return endTurn(messages, { out, plan: usePlan });
+      return endTurn(messages, { out, plan: tracking });
     }
 
     messages.push({
@@ -562,7 +565,7 @@ export async function runTurn({
 
     // On the last tool result rather than in a message of its own, so the
     // round only ever adds to the prompt. Nothing already sent is touched.
-    if (usePlan) carryChecklist(messages);
+    if (tracking) carryChecklist(messages);
     const seen = imageMessage(roundImages);
     if (seen) messages.push(seen);
     // After the checklist, which belongs on the last tool result, and before

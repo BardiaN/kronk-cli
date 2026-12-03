@@ -1,6 +1,7 @@
 // Per-command help for the REPL: `/help <command>`. Pure data plus a pure
 // lookup, so the text is testable and other code (tab completion) can reuse
 // the command names.
+import { BUILTINS } from './presets.js';
 
 export const COMMAND_HELP = {
   agents: {
@@ -93,6 +94,17 @@ export const COMMAND_HELP = {
     summary: 'what Kronk is serving',
     detail: ['Lists served models with sizes and which are resident, and marks the one in use.'],
   },
+  plan: {
+    usage: '/plan <task>',
+    summary: 'plan first, read-only, then approve and implement',
+    detail: [
+      'Runs one turn in which the model can only look (read_file, list_dir, search) and write a',
+      'set_plan checklist; write_file, edit_file, bash, task and MCP tools are refused, under /auto too.',
+      'Then you choose: y implements here, c clears the context and implements from the plan alone,',
+      'anything else cancels. Ctrl-C at the question also cancels. Without a terminal the plan is',
+      'printed and nothing is asked.',
+    ],
+  },
   presets: {
     usage: '/presets',
     summary: 'saved prompts',
@@ -110,6 +122,16 @@ export const COMMAND_HELP = {
     detail: [
       'With no argument, lists this directory\'s other saved sessions.',
       'With n (a list number or an id), replaces the current conversation with that session.',
+    ],
+  },
+  status: {
+    usage: '/status',
+    summary: 'configuration health',
+    detail: [
+      'Prints the version, server, model, config file and whether it parsed, the context file,',
+      'hook counts (pre, post and interrupt) and attached MCP servers, then lists anything silently',
+      'not working: unknown config keys, malformed hooks, hooks matching no tool, failed MCP servers.',
+      'Reads state gathered at startup, so it makes no network call.',
     ],
   },
   steps: {
@@ -153,10 +175,14 @@ export const COMMAND_HELP = {
   },
 };
 
-/** Every command name, without the slash, sorted. For help and tab completion. */
-export const COMMAND_NAMES = Object.keys(COMMAND_HELP).sort();
-
 const ALIASES = { quit: 'exit' };
+
+/**
+ * Every command name, without the slash, sorted: BUILTINS (src/presets.js, the
+ * list the REPL and tab completion use) minus aliases, which share their
+ * target's entry. test/help.test.js fails if an entry and BUILTINS drift apart.
+ */
+export const COMMAND_NAMES = [...BUILTINS].filter((n) => !Object.hasOwn(ALIASES, n)).sort();
 
 /** `/Model`, ` model `, `MODEL` -> `model`; aliases resolved. */
 export function normalizeCommand(arg) {

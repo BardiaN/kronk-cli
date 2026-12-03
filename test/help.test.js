@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { COMMAND_HELP, COMMAND_NAMES, helpFor, normalizeCommand } from '../src/help.js';
+import { BUILTINS } from '../src/presets.js';
+import { commandNames } from '../src/complete.js';
 
 function readmeCommands() {
   const md = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
@@ -29,6 +31,18 @@ test('every entry has usage, summary and detail, and is exported by name', () =>
     assert.ok(e.summary && e.detail.length, n);
   }
   assert.deepEqual(COMMAND_NAMES, Object.keys(COMMAND_HELP).sort());
+});
+
+test('BUILTINS and COMMAND_HELP name the same commands', () => {
+  const documented = new Set([...Object.keys(COMMAND_HELP), 'quit']);
+  for (const n of BUILTINS) assert.ok(documented.has(n), `/${n} is a built-in with no COMMAND_HELP entry`);
+  for (const n of Object.keys(COMMAND_HELP)) assert.ok(BUILTINS.has(n), `COMMAND_HELP has /${n}, which is not in BUILTINS`);
+  for (const n of ['plan', 'status']) assert.equal(helpFor(n).found, true, n);
+});
+
+test('tab completion of /help offers every built-in command', () => {
+  assert.deepEqual(commandNames([]), [...BUILTINS].sort());
+  for (const n of COMMAND_NAMES) assert.ok(commandNames([]).includes(n), n);
 });
 
 test('slash, case and the /quit alias are accepted', () => {

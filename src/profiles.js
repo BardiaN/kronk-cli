@@ -155,6 +155,10 @@ export function mergeOverride(profile, override) {
   return { ...merged, agentOk: agentOk(merged) };
 }
 
+/** Longest note, and most tags, shown in a one-line profile inside a prompt. */
+export const MAX_NOTE_CHARS = 80;
+export const MAX_TAGS_SHOWN = 6;
+
 const fmtB = (n) => (n >= 1 ? `${Number.isInteger(n) ? n : n.toFixed(1)}B` : `${Math.round(n * 1000)}M`);
 const fmtCtx = (n) => (n >= 1000 ? `${Math.floor(n / 1000)}k` : String(n));
 
@@ -162,20 +166,21 @@ const fmtCtx = (n) => (n >= 1000 ? `${Math.floor(n / 1000)}k` : String(n));
  * The one line a model reads: "MoE 35B, ~3B active, fast, ~76 tok/s, 131k ctx: note".
  * `speed` is what src/speed.js measured, if anything; `ttft` adds time to first token.
  */
-export function profileText(p, speed = null, { ttft = false } = {}) {
+export function profileText(p, speed = null, { ttft = false, compact = false } = {}) {
   const bits = [];
   if (p.totalB != null) {
     const tilde = p.totalApprox ? '~' : '';
     bits.push(`${p.moe ? 'MoE' : 'dense'} ${tilde}${fmtB(p.totalB)}`);
     if (p.moe && p.activeB != null) bits.push(`~${fmtB(p.activeB)} active`);
   } else if (p.moe) bits.push('MoE');
-  for (const t of p.tags) {
+  for (const t of (compact ? p.tags.slice(0, MAX_TAGS_SHOWN) : p.tags)) {
     if (t === 'long-context') continue;
     bits.push(t === 'tiny' ? 'tiny, not for agent work' : t === 'no-tools' ? 'no tool calling, not for agent work' : t);
   }
   if (speed) bits.push(`~${Math.round(speed.tps)} tok/s${ttft && speed.ttft ? `, ttft ~${Math.round(speed.ttft)}ms` : ''}`);
   if (p.contextWindow) bits.push(`${fmtCtx(p.contextWindow)} ctx`);
-  return `${bits.join(', ')}${p.note ? `: ${p.note}` : ''}`;
+  const note = compact && p.note?.length > MAX_NOTE_CHARS ? `${p.note.slice(0, MAX_NOTE_CHARS - 1)}…` : p.note;
+  return `${bits.join(', ')}${note ? `: ${note}` : ''}`;
 }
 
 // ---- the session's registry -------------------------------------------------
@@ -183,8 +188,22 @@ export function profileText(p, speed = null, { ttft = false } = {}) {
 /** id -> derived profile, filled by refreshProfiles. Overrides are applied on read. */
 const derived = new Map();
 
+/** id|size pairs Kronk would not describe (404, timeout): not asked again this session. */
+const failed = new Set();
+
 /** Test-only. */
-export function resetProfiles() { derived.clear(); }
+export function resetProfiles() { derived.clear(); failed.clear(); }
+
+/** How long startup and `/model` wait for profiling before carrying on without it. */
+export const PROFILE_BUDGET_MS = 3000;
+
+/** Wait for `promise`, but never longer than `ms`; its rejection is swallowed. */
+export async function withinBudget(promise, ms = PROFILE_BUDGET_MS) {
+  let timer;
+  try {
+    await Promise.race([promise, new Promise((resolve) => { timer = setTimeout(resolve, ms); })]);
+  } catch { /* no profile is not an error */ } finally { clearTimeout(timer); }
+}
 
 /** The profile to show for an id, overrides applied, or null if never seen. */
 export function profileFor(id) {
@@ -222,9 +241,12 @@ export async function refreshProfiles(ids, { details = listModelDetails, fetchDe
   const chat = ids.filter((id) => !/embedding|rerank/i.test(id));
   const sizes = new Map((await details().catch(() => [])).map((d) => [d.id, d.size]));
   for (const id of [...derived.keys()]) if (!chat.includes(id)) derived.delete(id);
-  const todo = chat.filter((id) => !derived.has(id) || (sizes.has(id) && derived.get(id).size !== sizes.get(id)));
+  const key = (id) => `${id}|${sizes.get(id) ?? ''}`;
+  const todo = chat.filter((id) => !failed.has(key(id))
+    && (!derived.has(id) || (sizes.has(id) && derived.get(id).size !== sizes.get(id))));
   await Promise.all(todo.map(async (id) => {
     const d = await fetchDetail(id);
     if (d) derived.set(id, deriveProfile({ ...d, id: d.id ?? id }));
+    else failed.add(key(id));
   }));
 }

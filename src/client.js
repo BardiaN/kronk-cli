@@ -133,13 +133,17 @@ export async function modelLimits(id) {
   }
 }
 
+/** A model description that takes longer than this is treated as unavailable. */
+export const DETAIL_TIMEOUT_MS = 2000;
+
 /**
  * The whole `GET /kronk/models/<id>` payload (metadata, config, weights), or
  * null when Kronk will not say. src/profiles.js derives a model's profile from it.
  */
-export async function modelDetail(id) {
+export async function modelDetail(id, timeoutMs = DETAIL_TIMEOUT_MS) {
   try {
-    return await (await req(`/kronk/models/${encodeURIComponent(id)}`)).json();
+    const res = await req(`/kronk/models/${encodeURIComponent(id)}`, { signal: AbortSignal.timeout(timeoutMs) });
+    return await res.json();
   } catch { return null; }
 }
 

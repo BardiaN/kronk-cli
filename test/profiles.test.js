@@ -1,13 +1,14 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, mkdtempSync, statSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync, mkdtempSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { config, cleanOverrides } from '../src/config.js';
 import {
   deriveProfile, parseSizeLabel, mergeOverride, profileText, refreshProfiles, resetProfiles,
-  profileFor, describeModel, noteUsage, unmatchedOverrides, FAST_ACTIVE_MAX, DEEP_ACTIVE_MIN,
+  profileFor, describeModel, noteUsage, unmatchedOverrides, withinBudget, FAST_ACTIVE_MAX, DEEP_ACTIVE_MIN,
 } from '../src/profiles.js';
+import { modelDetail } from '../src/client.js';
 import { recordSpeed, speedFor, MIN_TOKENS } from '../src/speed.js';
 import { setServedModels, TASK_TOOL } from '../src/subagent.js';
 import { statusReport } from '../src/status.js';
@@ -186,4 +187,51 @@ test('/status lists profiles and an override that matches nothing', () => {
   }).join('\n');
   assert.match(t, /^models\n {2}a — MoE 35B, fast\n {2}b$/m);
   assert.match(t, /"models" in .* has an entry for "typo"/);
+});
+
+test('a corrupt speed file is left alone and that sample skipped', () => {
+  writeFileSync(join(config.speedDir, 'speed.json'), '{ not json');
+  assert.equal(recordSpeed('s', 10, { tokens_per_second: 50, completion_tokens: 100 }), null);
+  assert.equal(readFileSync(join(config.speedDir, 'speed.json'), 'utf8'), '{ not json');
+  assert.equal(speedFor('s', 10), null);
+});
+
+test('a speed write leaves no temp file behind', () => {
+  recordSpeed('s', 10, { tokens_per_second: 50, completion_tokens: 100 });
+  assert.deepEqual(readdirSync(config.speedDir), ['speed.json']);
+});
+
+test('modelDetail gives up on a stalled server; withinBudget bounds a profile refresh that never ends', async () => {
+  const real = globalThis.fetch;
+  globalThis.fetch = (_u, init) => new Promise((_, rej) => init.signal.addEventListener('abort', () => rej(new Error('aborted'))));
+  try {
+    assert.equal(await modelDetail('x', 20), null);
+  } finally { globalThis.fetch = real; }
+  const t0 = Date.now();
+  await withinBudget(new Promise(() => {}), 30);
+  assert.ok(Date.now() - t0 < 1000);
+});
+
+test('a model Kronk would not describe is not asked about again until its size changes', async () => {
+  let asks = 0;
+  const fetchDetail = async () => { asks++; return null; };
+  const details = async () => [{ id: 'z', size: 5 }];
+  await refreshProfiles(['z'], { details, fetchDetail });
+  await refreshProfiles(['z'], { details, fetchDetail });
+  assert.equal(asks, 1);
+  await refreshProfiles(['z'], { details: async () => [{ id: 'z', size: 6 }], fetchDetail });
+  assert.equal(asks, 2);
+});
+
+test('the task tool text caps notes, tags and the number of models described', async () => {
+  const ids = Array.from({ length: 14 }, (_, i) => `m${i}`);
+  await refreshProfiles(ids, { details: async () => [], fetchDetail: async (id) => ({ ...dense, id }) });
+  config.models = { m0: { tags: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], note: 'x'.repeat(200) } };
+  setServedModels(ids);
+  const m = TASK_TOOL.function.parameters.properties.model;
+  assert.equal(m.enum.length, 14, 'the enum is never cut');
+  const line0 = m.description.split('\n').find((l) => l.startsWith('- m0'));
+  assert.ok(!/ g,| h,/.test(line0) && line0.endsWith('…') && line0.length < 200);
+  assert.match(m.description, /… 2 more/);
+  assert.doesNotMatch(m.description, /^- m13/m);
 });

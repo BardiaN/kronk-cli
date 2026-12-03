@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, renameSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { config } from './config.js';
@@ -27,12 +27,17 @@ export const SMOOTHING = 0.3;
 export const ROOT = () => config.speedDir ?? join(tmpdir(), 'kronk-cli-speed');
 const FILE = () => join(ROOT(), 'speed.json');
 
+/**
+ * The stored figures: {} when there are none yet, null when the file exists but
+ * cannot be trusted. Null makes the caller skip writing, so a corrupt file is
+ * left alone rather than replaced by one holding a single model.
+ */
 function load() {
   try {
     privateDir(ROOT(), { create: false });
     const data = JSON.parse(readFileSync(FILE(), 'utf8'));
-    return data && typeof data === 'object' && !Array.isArray(data) ? data : {};
-  } catch { return {}; }
+    return data && typeof data === 'object' && !Array.isArray(data) ? data : null;
+  } catch (e) { return e.code === 'ENOENT' ? {} : null; }
 }
 
 const finite = (n) => typeof n === 'number' && Number.isFinite(n) && n > 0;
@@ -50,6 +55,7 @@ export function recordSpeed(id, size, usage) {
   if (!finite(tps) || (usage.completion_tokens ?? 0) < MIN_TOKENS) return null;
   try {
     const all = load();
+    if (!all) return null;
     const prev = all[id]?.size === size ? all[id] : { size, n: 0 };
     const ttft = usage.time_to_first_token_ms;
     // Rebuilt from plain rounded numbers: what Kronk sent is never written
@@ -62,13 +68,18 @@ export function recordSpeed(id, size, usage) {
     };
     all[id] = entry;
     privateDir(ROOT());
-    writeFileSync(FILE(), `${JSON.stringify(all, null, 2)}\n`, { mode: 0o600 });
+    // Whole file or nothing: a reader never sees half of one.
+    const tmp = `${FILE()}.${process.pid}.tmp`;
+    try {
+      writeFileSync(tmp, `${JSON.stringify(all, null, 2)}\n`, { mode: 0o600 });
+      renameSync(tmp, FILE());
+    } catch (e) { try { unlinkSync(tmp); } catch { /* already gone */ } throw e; }
     return entry;
   } catch { return null; }
 }
 
 /** What has been measured for this exact file, or null. */
 export function speedFor(id, size) {
-  const e = load()[id];
+  const e = (load() ?? {})[id];
   return e && e.size === size && finite(e.tps) ? { tps: e.tps, ttft: finite(e.ttft) ? e.ttft : null, n: e.n } : null;
 }

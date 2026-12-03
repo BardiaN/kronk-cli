@@ -96,6 +96,9 @@ let servedModels = null;
  * id, so the property has to be rebuilt whenever the served list changes,
  * and left off entirely when there is no list to build it from.
  */
+/** Most models described line by line in the task tool; the enum itself is never cut. */
+const MAX_LISTED = 12;
+
 function buildTaskTool(models) {
   const properties = {
     agent: {
@@ -113,10 +116,11 @@ function buildTaskTool(models) {
   if (offered?.length) {
     // One line per model, from src/profiles.js: a bare id does not say that a
     // 35B mixture-of-experts is the quick one and a dense 27B the strong one.
-    const lines = offered.map((id) => {
-      const d = describeModel(id);
+    const lines = offered.slice(0, MAX_LISTED).map((id) => {
+      const d = describeModel(id, { compact: true });
       return d ? `- ${id} — ${d}` : `- ${id}`;
     });
+    if (offered.length > MAX_LISTED) lines.push(`… ${offered.length - MAX_LISTED} more (see the enum)`);
     properties.model = {
       type: 'string',
       enum: offered,

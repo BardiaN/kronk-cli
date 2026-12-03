@@ -14,6 +14,25 @@ import { c } from './ui.js';
 /** Long enough for any real ticket; short enough that a runaway list is caught. */
 export const MAX_ITEMS = 40;
 
+/** Longest an item may be; a plan line is a step, not a paragraph. */
+export const MAX_ITEM_CHARS = 300;
+
+/**
+ * Item text is model output that is printed and later pasted into a prompt, so
+ * it is made inert: ANSI sequences removed, every other control character
+ * (newlines and tabs included) collapsed to one space. What is shown is then
+ * exactly what is sent.
+ */
+export function cleanItemText(raw) {
+  return String(raw ?? '')
+    // eslint-disable-next-line no-control-regex
+    .replace(/\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?|\x1b[@-_]|\x9b[0-?]*[ -/]*[@-~]/g, '')
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]+/g, ' ')
+    .replace(/ {2,}/g, ' ')
+    .trim();
+}
+
 const STATUSES = ['todo', 'doing', 'done'];
 
 /** Every checklist snapshot and every nudge opens with this, so both are greppable. */
@@ -45,8 +64,10 @@ export function render() {
 export function setPlan(raw) {
   if (!Array.isArray(raw)) throw new Error('set_plan needs an "items" array of {text, status}');
 
+  let truncated = 0;
   const kept = raw.slice(0, MAX_ITEMS).map((item, n) => {
-    const text = String(item?.text ?? '').trim();
+    let text = cleanItemText(item?.text);
+    if (text.length > MAX_ITEM_CHARS) { text = `${text.slice(0, MAX_ITEM_CHARS - 1)}…`; truncated += 1; }
     if (!text) throw new Error(`set_plan: item ${n + 1} has no text`);
     const status = item.status ?? 'todo';
     if (!STATUSES.includes(status)) {
@@ -57,8 +78,9 @@ export function setPlan(raw) {
 
   items = kept;
   const dropped = raw.length - kept.length;
-  if (!dropped) return render();
-  return `${render()}\n\nnote: ${raw.length} items were sent and the list is capped at ${MAX_ITEMS}`
+  const cut = truncated ? `\n\nnote: ${truncated} item${truncated === 1 ? ' was' : 's were'} cut to ${MAX_ITEM_CHARS} characters.` : '';
+  if (!dropped) return `${render()}${cut}`;
+  return `${render()}${cut}\n\nnote: ${raw.length} items were sent and the list is capped at ${MAX_ITEMS}`
     + `, so the last ${dropped} were dropped. Send a shorter plan if they matter.`;
 }
 

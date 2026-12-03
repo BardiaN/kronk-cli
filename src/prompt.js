@@ -92,6 +92,12 @@ export function deferredPrompt({ input, output, historySize = 500, onSigint } = 
      * returns true to take it. Pass null to go back to typing ahead.
      */
     steer(fn) { steerer = fn; },
+    /** Answer the question that is open right now, as though typed. False if none is. */
+    answer(line) {
+      if (!waiting) return false;
+      const w = waiting; waiting = null; w.resolve(line);
+      return true;
+    },
     /** Hand a line to the next question, as though it had been typed ahead. */
     feed(line) { queued.push(line); },
     /** Closing one that was never opened is not an error, it is a no-op. */

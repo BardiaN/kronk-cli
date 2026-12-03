@@ -22,6 +22,8 @@ import { resolveSandbox, sandbox, killAllJobs, TOOLS, consentFile, readGrantLine
 import { readPromptHead, readPromptChoices, parseReadAnswer } from './readaccess.js';
 import { parseArgv } from './argv.js';
 import { resolveApprovalMode, decideApproval } from './approval.js';
+import { PLAN_TOOLS, parsePlanCommand, planPrompt, parsePlanAnswer, planText, implementPrompt } from './planmode.js';
+import { plan } from './plan.js';
 import { deferredPrompt } from './prompt.js';
 import { AGENTS, setServedModels, taskTools } from './subagent.js';
 import { runLines, transcriptLines, sweep, cleanup } from './tasklog.js';
@@ -391,6 +393,7 @@ const HELP = `
   ${c.bold('/presets')}         saved prompts; run one with /<name> [extra text]
   ${c.bold('/context')}         how much of the context window is used
   ${c.bold('/theme [d|l]')}     dark or light palette, for when the terminal guessed wrong
+  ${c.bold('/plan <task>')}     plan first (read-only), then approve: implement here, or clear the context and implement from the plan alone
   ${c.bold('/compact')}         replace the conversation with a summary of itself
   ${c.bold('/resume [n]')}      list saved sessions for this directory; with n, load one
   ${c.bold('/clear')}           reset the conversation
@@ -574,6 +577,7 @@ async function main() {
   // MCP connections — is time somebody may spend typing, and readline emits
   // lines whether or not anything is listening. See src/prompt.js.
   let ac = null;
+  let planQuestion = false;
   const rl = deferredPrompt({
     input: stdin,
     output: stdout,
@@ -584,7 +588,10 @@ async function main() {
         // Before the abort unwinds the turn, so the tool it was in is still known.
         runInterrupt(config.hooks, { tool: toolInFlight(), model: config.model });
         ac.abort(); ac = null; console.log(c.yellow('\n  interrupted'));
-      } else { console.log(); rl.close(); }
+      }
+      // Ctrl-C at the plan question is "no", not "quit".
+      else if (planQuestion) { console.log(); rl.answer('n'); }
+      else { console.log(); rl.close(); }
     },
   });
 
@@ -738,6 +745,96 @@ async function main() {
       shadowed.map((n) => `/${n}`).join(', ')}`));
   }
 
+  // One user message and the turn it starts. `only` restricts the tools (the
+  // planning phase); `approve` is what answers a gated call, and `auto` the
+  // mode the turn runs in.
+  const runUserTurn = async (content, { only = null, approveWith = approve, auto = isAuto() } = {}) => {
+    messages.push({ role: 'user', content });
+    ac = new AbortController();
+    resetTools();
+    term.working();
+    // Interactive terminal only: a pipe has no one to type, and the REPL's
+    // readline is the thing that reads. See src/steer.js.
+    const steering = [];
+    if (stdin.isTTY) {
+      rl.steer((l) => {
+        if (!isSteering(l)) return false;
+        steering.push(l.trim());
+        console.log(c.grey('  ↳ queued — sent after the current step'));
+        return true;
+      });
+    }
+    let completed = false;
+    try {
+      await runTurn({
+        messages, model: config.model, signal: ac.signal, approve: approveWith, grant, readAccess, mcp, auto,
+        only, steering,
+        onSteer: (n) => console.log(c.grey(`  ↳ ${n === 1 ? 'your note' : `${n} notes`} sent to the model`)),
+      });
+      completed = true;
+    } catch (e) {
+      if (e.name === 'AbortError') messages.push({ role: 'assistant', content: '(interrupted)' });
+      else {
+        console.error(c.red(`\n  ${e.message}`));
+        // Sent anyway: there is no reliable way to ask a model whether it can
+        // see. If it cannot, the server's error is the answer, so say what it
+        // probably means.
+        if (messages.some(hasImage)) console.log(c.grey('  note: this conversation carries an image; if the model has no vision support, switch to one that does'));
+      }
+    } finally {
+      ac = null;
+      term.ready();
+      persist();
+      rl.steer(null);
+      // The turn ended (or was interrupted) before a boundary took them: they
+      // are the next prompts, in the order they were typed.
+      for (const l of steering) rl.feed(l);
+    }
+    return completed;
+  };
+
+  // The same reset as /clear. A new session id, so the next save cannot
+  // overwrite the conversation that was just left behind (it was saved when its
+  // last turn ended).
+  const clearConversation = () => {
+    messages.length = 1;
+    config.lastUsed = 0;
+    killAllJobs();
+    session = { id: newSessionId(), createdAt: new Date().toISOString() };
+  };
+
+  // /plan: a turn that can only read, then the user's decision, then the work.
+  const runPlan = async (task, sent) => {
+    if (!task) { console.log(c.grey('  usage: /plan <task>')); return; }
+    // Refuses everything and says nothing to the user: the tool set already
+    // excludes what could ask, this is the second lock.
+    const done = await runUserTurn(buildContent(planPrompt(task), sent), {
+      only: PLAN_TOOLS, approveWith: async () => false, auto: false,
+    });
+    if (!done) return;
+    const items = plan().map((i) => ({ ...i }));
+    if (!items.length) {
+      console.log(c.yellow('  the model recorded no plan (set_plan was not called); nothing to approve'));
+      return;
+    }
+    console.log(`\n${c.bold('  plan')}\n${planText(items).split('\n').map((l) => `    ${l}`).join('\n')}\n`);
+    if (!(stdin.isTTY && stdout.isTTY)) return;     // never prompt without a terminal
+    term.approval();
+    let a;
+    planQuestion = true;
+    try {
+      a = await rl.question(c.yellow('  implement? [y] here, keeping this conversation  [c] clear context first  [n] cancel '), { fresh: true });
+    } catch { return; }
+    finally { planQuestion = false; term.working(); }
+    const choice = parsePlanAnswer(a);
+    if (choice === 'cancel') { console.log(c.grey('  cancelled — nothing was changed')); return; }
+    if (choice === 'clear') {
+      clearConversation();
+      console.log(c.grey('  conversation cleared — implementing from the plan alone'));
+    }
+    await runUserTurn(implementPrompt(task, items));
+  };
+
   for (;;) {
     const status = statusLine({
       model: config.model,
@@ -761,12 +858,7 @@ async function main() {
     if (input === '/exit' || input === '/quit') { killAllJobs(); break; }
     if (input === '/help') { console.log(HELP); continue; }
     if (input === '/clear') {
-      messages.length = 1;
-      config.lastUsed = 0;
-      killAllJobs();
-      // The cleared conversation is a new one; keeping the id would let the
-      // next save overwrite the session it just replaced.
-      session = { id: newSessionId(), createdAt: new Date().toISOString() };
+      clearConversation();
       console.log(c.grey('  conversation cleared'));
       continue;
     }
@@ -967,48 +1059,15 @@ async function main() {
     }
     // After every built-in, so a preset can never take a command's name.
     const expanded = inlined ?? resolveInvocation(input, presets);
-    if (inlined === null && input.startsWith('/') && expanded === null) { console.log(c.red(`  unknown command — /help`)); continue; }
+    if (inlined === null && input.startsWith('/') && expanded === null && parsePlanCommand(input) === null) { console.log(c.red(`  unknown command — /help`)); continue; }
 
     const sent = [...pendingImages.splice(0), ...inlineImages];
-    messages.push({ role: 'user', content: buildContent(expanded ?? input, sent) });
-    ac = new AbortController();
-    resetTools();
-    term.working();
-    // Interactive terminal only: a pipe has no one to type, and the REPL's
-    // readline is the thing that reads. See src/steer.js.
-    const steering = [];
-    if (stdin.isTTY) {
-      rl.steer((l) => {
-        if (!isSteering(l)) return false;
-        steering.push(l.trim());
-        console.log(c.grey('  ↳ queued — sent after the current step'));
-        return true;
-      });
+    const planTask = parsePlanCommand(inlined ?? input);
+    if (planTask !== null) {
+      await runPlan(planTask, sent);
+      continue;
     }
-    try {
-      await runTurn({
-        messages, model: config.model, signal: ac.signal, approve, grant, readAccess, mcp, auto: isAuto(),
-        steering,
-        onSteer: (n) => console.log(c.grey(`  ↳ ${n === 1 ? 'your note' : `${n} notes`} sent to the model`)),
-      });
-    } catch (e) {
-      if (e.name === 'AbortError') messages.push({ role: 'assistant', content: '(interrupted)' });
-      else {
-        console.error(c.red(`\n  ${e.message}`));
-        // Sent anyway: there is no reliable way to ask a model whether it can
-        // see. If it cannot, the server's error is the answer, so say what it
-        // probably means.
-        if (messages.some(hasImage)) console.log(c.grey('  note: this conversation carries an image; if the model has no vision support, switch to one that does'));
-      }
-    } finally {
-      ac = null;
-      term.ready();
-      persist();
-      rl.steer(null);
-      // The turn ended (or was interrupted) before a boundary took them: they
-      // are the next prompts, in the order they were typed.
-      for (const l of steering) rl.feed(l);
-    }
+    await runUserTurn(buildContent(expanded ?? input, sent));
   }
 
   rl.close();

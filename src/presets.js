@@ -15,7 +15,7 @@ export const NAME = /^[a-z0-9-]+$/;
 // cloned repo must not be able to take over `/auto` or `/exit`.
 export const BUILTINS = new Set([
   'help', 'clear', 'steps', 'auto', 'think', 'thinking', 'agents', 'theme',
-  'models', 'tasks', 'mcp', 'compact', 'context', 'model', 'file', 'exit',
+  'models', 'tasks', 'mcp', 'plan', 'compact', 'context', 'model', 'file', 'exit',
   'quit', 'presets', 'resume',
 ]);
 

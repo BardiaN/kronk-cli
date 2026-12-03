@@ -972,6 +972,7 @@ instead — see [Steering a running task](#steering-a-running-task).
 | `/presets` | saved prompts, each with a one-line preview; run one with `/<name> [extra text]` |
 | `/context` | how much of the context window is used, and any folders you allowed the model to read outside the launch folder |
 | `/theme [dark\|light]` | show or pin the palette, for when the terminal was read wrong |
+| `/plan <task>` | plan first: one read-only turn ends in a `set_plan` checklist, then you choose `y` implement here, `c` clear the context and implement from the plan alone, or anything else to cancel (see [Plan first](#plan-first)) |
 | `/compact` | replace the conversation with a summary of itself |
 | `/clear` | reset the conversation, keep the model; stops background jobs |
 | `/resume [n]` | list this directory's saved sessions; with `n`, replace the conversation with that one |
@@ -1867,6 +1868,29 @@ argument [Context window](#context-window) already makes for `KRONK_SUBAGENT_MOD
 sub-agent must not compact against the main model's 131k window. A model named that Kronk turns
 out not to be serving any more — unloaded mid-session, say — is not a failed delegation: the task
 still runs, on the same fallback as no `model` at all, with a note saying so in its report.
+
+## Plan first
+
+`/plan <task>` runs one turn in which the model can only look: `read_file`, `list_dir`, `search`
+and `set_plan`, and nothing else. `write_file`, `edit_file`, `bash`, `task` and every MCP tool are
+not offered, and a call to one anyway is refused by name, so this holds under `--auto` and `/auto`
+too. The turn ends with a checklist, which is printed, followed by a question:
+
+```text
+  implement? [y] here, keeping this conversation  [c] clear context first  [n] cancel
+```
+
+- `y` carries on in the same conversation, with the plan and the original task as the next message.
+- `c` clears the conversation first, exactly as `/clear` does (a new session id, so the saved
+  session of the planning turn is kept and not overwritten), and implements from only the task and
+  the plan. This is the point on a small local window: the exploration that produced the plan no
+  longer takes up room the work needs.
+- Anything else cancels and changes nothing.
+
+The question is never answered by text typed ahead. Without a terminal (a pipe) nothing is asked: the
+plan is printed and the command stops.
+
+---
 
 ## Autonomous mode
 

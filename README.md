@@ -990,6 +990,16 @@ instead — see [Steering a running task](#steering-a-running-task).
 | `/resume [n]` | list this directory's saved sessions; with `n`, replace the conversation with that one |
 | `/exit`, `/quit` | quit |
 
+### Tab completion
+
+At a terminal, <kbd>Tab</kbd> completes a slash command and its argument: `/mo` offers `/model` and
+`/models`; `/model q` the served model ids that start with it; `/resume` this directory's saved
+session ids; `/theme` `dark` and `light`; `/steps` `off`; `/help` the command names. Preset names
+complete as commands too. Matching ignores case. The lists are read when you press Tab, so a
+model pulled or a session saved since startup is offered without a restart (the model list is the
+one from startup or the last `/model`, never fetched per keystroke). Anything that does not start
+with `/` is a prompt and Tab does nothing there. Piped input is unaffected.
+
 ### Presets
 
 Named, reusable prompts. `/review src/agent.js` sends the `review` preset as if you had typed it.

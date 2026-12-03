@@ -25,6 +25,7 @@ import { resolveApprovalMode, decideApproval } from './approval.js';
 import { PLAN_TOOLS, parsePlanCommand, planPrompt, parsePlanAnswer, planText, implementPrompt } from './planmode.js';
 import { plan } from './plan.js';
 import { deferredPrompt } from './prompt.js';
+import { completerFor } from './complete.js';
 import { AGENTS, setServedModels, taskTools } from './subagent.js';
 import { runLines, transcriptLines, sweep, cleanup } from './tasklog.js';
 import { runSetup, runKronk } from './setup.js';
@@ -201,6 +202,9 @@ if (args.noWarm) config.warm = false;
 if (args.model) config.model = args.model;
 if (args.steps !== null) config.maxSteps = args.steps;
 
+// The ids Kronk served when last asked, for Tab completion of `/model`.
+let servedIds = [];
+
 async function boot() {
   let ids;
   try {
@@ -253,6 +257,7 @@ async function boot() {
   // offering a menu must keep the models that have no profile, because the
   // small fast one a survey should be sent to is usually one of them.
   setServedModels(chatModels(ids));
+  servedIds = ids;
 
   if (config.warm) await ensureLoaded(ids);
 
@@ -399,6 +404,7 @@ const HELP = `
   ${c.bold('/clear')}           reset the conversation
   ${c.bold('/exit')}            quit
 
+  ${c.grey('Tab completes a command and its argument.')}
   ${c.dim('while typing: Ctrl-_ undo · Ctrl-^ redo')}
 `;
 
@@ -584,6 +590,13 @@ async function main() {
     input: stdin,
     output: stdout,
     historySize: 500,
+    // Tab on a slash command. Sources are read at Tab time, so they see the
+    // model list, presets and sessions as they are then. TTY only.
+    completer: completerFor(stdin, {
+      models: () => servedIds,
+      sessions: () => listSessions().map((x) => x.id),
+      presets: () => presets,
+    }),
     // Ctrl-C aborts the in-flight request instead of killing the process.
     onSigint: () => {
       if (ac) {
@@ -993,6 +1006,7 @@ async function main() {
       // unloaded mid-session — so a task's own `model` enum is refreshed from
       // the same list this command just asked for, not left stale from boot.
       setServedModels(chatModels(all));
+      servedIds = all;
       console.log(c.green(`  switched to ${hit}`));
       console.log(c.grey(`  window ${config.contextWindow?.toLocaleString() ?? 'unknown'}`
         + ` · output cap ${config.maxTokens.toLocaleString()}`

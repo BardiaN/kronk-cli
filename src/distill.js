@@ -2,6 +2,17 @@ import { streamChat, tokenize } from './client.js';
 import { config } from './config.js';
 import { c } from './ui.js';
 
+/** Most raw characters sent to the summarizer; the rest would not fit its window. */
+export const DISTILL_INPUT_MAX = 60_000;
+
+/** Keep the head and the tail (build errors come last) of an oversized input. */
+export function capInput(raw, max = DISTILL_INPUT_MAX) {
+  if (raw.length <= max) return raw;
+  const head = Math.floor(max * 0.3);
+  const tail = max - head;
+  return `${raw.slice(0, head)}\n…[${(raw.length - max).toLocaleString()} chars elided from the middle]…\n${raw.slice(-tail)}`;
+}
+
 const PROMPT = `You are reading the raw output of a command another agent just ran.
 Condense it into the smallest report that keeps every fact the agent needs.
 
@@ -68,7 +79,7 @@ export async function distill(raw, { command, model, signal } = {}) {
     model,
     messages: [{
       role: 'user',
-      content: `Command: ${command ?? '(unknown)'}\n\n--- raw output ---\n${raw}\n--- end ---\n\n${PROMPT}`,
+      content: `Command: ${command ?? '(unknown)'}\n\n--- raw output ---\n${capInput(raw)}\n--- end ---\n\n${PROMPT}`,
     }],
     signal,
     maxTokens: 1500,

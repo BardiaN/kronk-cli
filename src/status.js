@@ -7,7 +7,7 @@ export const KNOWN_KEYS = [
   'autoCompact', 'baseUrl', 'compactAt', 'denyUnapproved', 'distill', 'distillAt', 'hooks',
   'maxSteps', 'maxTokens', 'mcpServers', 'model', 'modelConfigPath', 'noThink', 'presets',
   'preserveThinking', 'replayReasoning', 'rescueDir', 'sandboxReadable', 'sessionDir',
-  'showThinking', 'subagentModel', 'subagentSteps', 'subagents', 'taskLog', 'taskLogDir',
+  'showThinking', 'subagentModel', 'subagentSteps', 'subagents', 'suggest', 'taskLog', 'taskLogDir',
   'termBellSeconds', 'termStatus', 'theme', 'token', 'updateCacheFile', 'updateCheck', 'warm',
 ];
 

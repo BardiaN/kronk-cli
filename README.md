@@ -1001,6 +1001,24 @@ model pulled or a session saved since startup is offered without a restart (the 
 one from startup or the last `/model`, never fetched per keystroke). Anything that does not start
 with `/` is a prompt and Tab does nothing there. Piped input is unaffected.
 
+### Suggested next message
+
+When a turn finishes, the empty prompt can show a guess at what you will type next as dim ghost
+text. <kbd>Tab</kbd> on the empty line puts it into the line; you still press <kbd>Enter</kbd>, and
+Enter on the empty line sends nothing. Any other key removes the ghost, and a line that starts with
+`/` keeps its normal Tab completion. A suggestion is never sent for you.
+
+It costs one short background request per turn to the model you are already using: the same
+conversation and tool definitions as the real request, so Kronk's prompt cache is reused, plus an
+instruction to predict one line of about 20 words, with reasoning off and at most 40 output tokens.
+Typing a key cancels it. A failed or slow request shows nothing.
+
+It is never shown at a question that guards something (an approval, a read outside the launch
+folder, the `/plan` choice), and the reply is stripped of escape sequences, control characters and
+newlines, capped in length, and dropped if it starts with `/`. It is off for piped input, one-shot
+runs, `--auto` (and `/auto`), `rescue` and sub-agents. Turn it off with `KRONK_SUGGEST=false` or
+`"suggest": false` in `~/.kronk-cli.json`.
+
 ### Checking your configuration
 
 `/status` prints what the session is actually running with and lists anything that is silently
@@ -1069,6 +1087,7 @@ with the repository, so read it as you would any other file you cloned.
 | `KRONK_AUTO_COMPACT` | `true` | `false` disables automatic compaction |
 | `KRONK_COMPACT_AT` | `0.85` | Fraction of the window that triggers compaction |
 | `KRONK_THEME` | `auto` | `dark` or `light` pins the palette; `auto` reads the terminal's background |
+| `KRONK_SUGGEST` | `true` | `0` or `false` turns off the suggested next message at the prompt — see [Suggested next message](#suggested-next-message) |
 | `KRONK_TERM_STATUS` | `true` | `0` or `false` stops the window title, tab progress and bell — see [Terminal status](#terminal-status) |
 | `KRONK_TERM_BELL_AFTER` | `10` | Seconds a turn must run before finishing (or an approval prompt) rings the bell |
 | `KRONK_UPDATE_CHECK` | `true` | `false` never asks the package manager whether a newer kronk-cli exists — no subprocess, ever |

@@ -157,6 +157,10 @@ export const config = {
   // `KRONK_TERM_STATUS=0` or `false` turns it off, as does `termStatus: false`.
   termStatus: !/^(0|false|off)$/i.test(process.env.KRONK_TERM_STATUS ?? String(file.termStatus ?? 'true')),
   termBellSeconds: Number(process.env.KRONK_TERM_BELL_AFTER ?? file.termBellSeconds ?? 10),
+  // Ghost-text prediction of the next message at the REPL prompt, one short
+  // background request after each turn — src/suggest.js. `KRONK_SUGGEST=0` or
+  // `false`, or `"suggest": false`, turns it off.
+  suggest: !/^(0|false|off)$/i.test(process.env.KRONK_SUGGEST ?? String(file.suggest ?? 'true')),
   // User commands run before and after a tool call — src/hooks.js. Config
   // file only: a command line in an environment variable is too easy to
   // inherit by accident into a shell that was never meant to run it.

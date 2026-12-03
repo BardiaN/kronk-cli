@@ -1010,13 +1010,14 @@ Enter on the empty line sends nothing. Any other key removes the ghost, and a li
 `/` keeps its normal Tab completion. A suggestion is never sent for you.
 
 It costs one short background request per turn to the model you are already using: the same
-conversation and tool definitions as the real request, so Kronk's prompt cache is reused, plus an
-instruction to predict one line of about 20 words, with reasoning off and at most 40 output tokens.
+last few messages as plain text (no tool definitions, capped in size, so it stays cheap on a long
+conversation and does not reuse the turn's prompt cache), plus an instruction to predict one line of about 20 words, with reasoning off and at most 40 output tokens.
 Typing a key cancels it. A failed or slow request shows nothing.
 
 It is never shown at a question that guards something (an approval, a read outside the launch
 folder, the `/plan` choice), and the reply is stripped of escape sequences, control characters and
-newlines, capped in length, and dropped if it starts with `/`. It is off for piped input, one-shot
+newlines, capped in length, and dropped if it mentions a slash command or a `/file` reference
+anywhere. It is off for piped input, one-shot
 runs, `--auto` (and `/auto`), `rescue` and sub-agents. Turn it off with `KRONK_SUGGEST=false` or
 `"suggest": false` in `~/.kronk-cli.json`.
 

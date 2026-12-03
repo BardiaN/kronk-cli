@@ -9,6 +9,22 @@ import { parseHooks } from './hooks.js';
 const RC = process.env.KRONK_CONFIG ?? join(homedir(), '.kronk-cli.json');
 const MODEL_CONFIG = join(homedir(), '.kronk', 'models', 'model_config.yaml');
 
+/** Keep what a hand-edited `models` entry may carry, and drop the rest. */
+export function cleanOverrides(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [id, o] of Object.entries(raw)) {
+    if (!o || typeof o !== 'object' || Array.isArray(o)) continue;
+    const e = {};
+    if (Array.isArray(o.tags)) {
+      e.tags = [...new Set(o.tags.filter((t) => typeof t === 'string').map((t) => t.trim()).filter(Boolean))].slice(0, 12);
+    }
+    if (typeof o.note === 'string' && o.note.trim()) e.note = o.note.trim().slice(0, 160);
+    out[id] = e;
+  }
+  return out;
+}
+
 /** Problems found while reading the config file, printed once at startup. */
 export const configProblems = [];
 
@@ -129,6 +145,11 @@ export const config = {
   // src/tasklog.js's sweep() and cleanup(), and a rescue record has to
   // survive both, so it lives somewhere neither of them has ever heard of.
   rescueDir: process.env.KRONK_RESCUE_DIR ?? file.rescueDir ?? null,
+  // Per-model overrides of the derived profile — `{ "<id>": { tags, note } }`,
+  // see src/profiles.js. Anything malformed is dropped, not thrown on.
+  models: cleanOverrides(file.models),
+  // Where measured model speed is kept — src/speed.js.
+  speedDir: process.env.KRONK_SPEED_DIR ?? file.speedDir ?? null,
   // Where REPL sessions are saved for --resume — src/session.js.
   sessionDir: process.env.KRONK_SESSION_DIR ?? file.sessionDir ?? null,
   // Kronk's per-model runtime settings. `setup` is the only thing that writes

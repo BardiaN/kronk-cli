@@ -92,7 +92,11 @@ export const COMMAND_HELP = {
   models: {
     usage: '/models',
     summary: 'what Kronk is serving',
-    detail: ['Lists served models with sizes and which are resident, and marks the one in use.'],
+    detail: [
+      'Lists served models with sizes and which are resident, and marks the one in use.',
+      'Under each, its profile: dense or MoE, total and active parameters, tags such as fast or deep,',
+      'measured tok/s once you have used it, and the context window. Override with "models" in the config.',
+    ],
   },
   plan: {
     usage: '/plan <task>',
@@ -129,7 +133,7 @@ export const COMMAND_HELP = {
     summary: 'configuration health',
     detail: [
       'Prints the version, server, model, config file and whether it parsed, the context file,',
-      'hook counts (pre, post and interrupt) and attached MCP servers, then lists anything silently',
+      'hook counts (pre, post and interrupt), attached MCP servers and each model\'s profile, then lists anything silently',
       'not working: unknown config keys, malformed hooks, hooks matching no tool, failed MCP servers.',
       'Reads state gathered at startup, so it makes no network call.',
     ],

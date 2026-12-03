@@ -133,6 +133,16 @@ export async function modelLimits(id) {
   }
 }
 
+/**
+ * The whole `GET /kronk/models/<id>` payload (metadata, config, weights), or
+ * null when Kronk will not say. src/profiles.js derives a model's profile from it.
+ */
+export async function modelDetail(id) {
+  try {
+    return await (await req(`/kronk/models/${encodeURIComponent(id)}`)).json();
+  } catch { return null; }
+}
+
 /** Native Kronk model list: size, projector, validation. */
 export async function listModelDetails() {
   try {

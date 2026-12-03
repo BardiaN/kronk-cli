@@ -1,0 +1,28 @@
+{
+  "id": "ggml-org/qwen2.5-coder-1.5b-q8_0",
+  "desc": "Qwen2.5 Coder 1.5B",
+  "size": 1646573056,
+  "quantization": "Q8_0",
+  "has_projection": false,
+  "metadata": {
+    "general.architecture": "qwen2",
+    "general.base_model.0.repo_url": "https://huggingface.co/Qwen/Qwen2.5-1.5B",
+    "general.name": "Qwen2.5 Coder 1.5B",
+    "general.size_label": "1.5B",
+    "general.tags": "[code qwen qwen-coder codeqwen text-generation]",
+    "qwen2.context_length": "32768"
+  },
+  "model_config": {
+    "context-window": 32768,
+    "nseq-max": 1
+  },
+  "vram": {
+    "weights": {
+      "total_bytes": 1640622080,
+      "always_active_bytes": 1640622080,
+      "expert_bytes_total": 0
+    }
+  },
+  "template": "{%- if tools %} {{- '<|im_start|>system\\n'",
+  "_trimmed": "GET /v1/kronk/models/<id>, reduced to the fields src/profiles.js reads; template keeps one line mentioning tools and one mentioning thinking"
+}

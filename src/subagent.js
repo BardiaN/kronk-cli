@@ -5,6 +5,7 @@ import { startRun } from './tasklog.js';
 import { livePane } from './pane.js';
 import { modelLimits as fetchModelLimits } from './client.js';
 import { resolveModel } from './resolve.js';
+import { describeModel, offerable } from './profiles.js';
 
 /**
  * Sub-agents: one delegated task, one throwaway context.
@@ -108,16 +109,23 @@ function buildTaskTool(models) {
         + 'conversation: what to do, where to look, and exactly what to report back.',
     },
   };
-  if (models?.length) {
+  const offered = models?.filter(offerable);
+  if (offered?.length) {
+    // One line per model, from src/profiles.js: a bare id does not say that a
+    // 35B mixture-of-experts is the quick one and a dense 27B the strong one.
+    const lines = offered.map((id) => {
+      const d = describeModel(id);
+      return d ? `- ${id} — ${d}` : `- ${id}`;
+    });
     properties.model = {
       type: 'string',
-      enum: models,
-      description: 'Which model to run this task on, when the default is not the right size '
-        + 'for it. A survey that reads a lot and concludes little wants a small, fast model; '
-        + 'reproducing a failure or making a change wants a large one. Omit it to use the '
+      enum: offered,
+      description: 'Which model to run this task on, when the default is not the right one '
+        + 'for it. A survey that reads a lot and concludes little wants a fast model (few active '
+        + 'parameters); reproducing a failure or making a change wants a deep one. Omit it to use the '
         + "session's own default. Naming a model that is not already loaded costs a real "
         + 'load — seconds, not instant — so only ask for a different one when the task actually '
-        + 'needs it.',
+        + `needs it. Models:\n${lines.join('\n')}`,
     };
   }
   return def('task',

@@ -8,6 +8,7 @@ import {
 import { config, shouldPreserveThinking } from './config.js';
 import { forRequest } from './reasoning.js';
 import { forWire, imageMessage, IMAGE_NOT_SHOWN, warnNoVisionOnce } from './image.js';
+import { noteUsage } from './profiles.js';
 import { c, fmtUsage, spinner, liveLine, toolResultLines } from './ui.js';
 import { markdownStream } from './markdown.js';
 import { compact, isOverflow, report } from './compact.js';
@@ -282,6 +283,7 @@ export async function runTurn({
     if (wroteAnything) process.stdout.write('\n');
     if (totalUsage) {
       out(fmtUsage(totalUsage, window));
+      noteUsage(model, totalUsage);
       // The status line reports the conversation the user is typing into. A
       // sub-agent's window is its own and is thrown away with it.
       if (!depth) {

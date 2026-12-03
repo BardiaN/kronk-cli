@@ -121,3 +121,19 @@ test('closing under a pending question rejects it rather than hanging', OPTS, as
   await assert.rejects(asked, PromptClosed);
   await assert.rejects(rl.question('\u203a '), PromptClosed);
 });
+
+test('Ctrl-C can answer the open question instead of closing the reader', OPTS, async () => {
+  const { input, output } = streams();
+  const rl = deferredPrompt({ input, output, onSigint: () => { rl.answer('n'); } });
+
+  const asked = rl.question('implement? ', { fresh: true });
+  await tick();
+  input.write('\x03');
+  assert.equal(await asked, 'n');
+  assert.equal(rl.answer('x'), false);          // nothing open any more
+
+  const next = rl.question('› ');
+  input.write('still here\n');
+  assert.equal(await next, 'still here');
+  rl.close();
+});

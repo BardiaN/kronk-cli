@@ -17,6 +17,7 @@ import {
   carryChecklist, clearPlan, openItems, outstandingLines, planLines, pushNudge,
 } from './plan.js';
 import { runTask, taskTools } from './subagent.js';
+import { planRefusal } from './planmode.js';
 import { READ_ONLY, planBatches, runConcurrently } from './batch.js';
 import { drainSteering } from './steer.js';
 
@@ -153,10 +154,17 @@ export async function runTurn({
   // The window and the output cap belong to `model`, not to the session: a
   // sub-agent may be running on a different model with a different profile.
   window = config.contextWindow, maxTokens = config.maxTokens,
+  // A set of tool names, and nothing else may run: not offered, and refused by
+  // name if called anyway. Approval is not consulted for those, so this holds
+  // under --auto too. Only the planning turn passes one (src/planmode.js).
+  only = null,
 }) {
   // `taskTools` is empty below the top level, which is the whole recursion
   // guard: a sub-agent is never handed the tool that spawns one.
-  const tools = [...toolset, ...taskTools(depth), ...(mcp ? mcp.toolDefs() : [])];
+  if (only) mcp = undefined;
+  const tools = only
+    ? toolset.filter((t) => only.has(t.function.name))
+    : [...toolset, ...taskTools(depth), ...(mcp ? mcp.toolDefs() : [])];
   const knownTools = new Set(tools.map((t) => t.function.name));
   let totalUsage = null;
   let step = 0;
@@ -409,6 +417,12 @@ export async function runTurn({
       catch {
         messages.push({ role: 'tool', tool_call_id: call.id,
           content: `error: arguments were not valid JSON: ${call.args}` });
+        continue;
+      }
+
+      if (only && !only.has(call.name)) {
+        out(c.red(`  ✗ ${call.name} is not allowed in this phase`));
+        messages.push({ role: 'tool', tool_call_id: call.id, content: planRefusal(call.name) });
         continue;
       }
 

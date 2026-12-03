@@ -15,9 +15,16 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
+      # Every supported Node version on Linux; macOS once, on the newest. macOS is
+      # here for what is platform-specific (sandbox-exec, the fs and pty paths),
+      # which does not vary with the Node version, and hosted macOS runners are
+      # scarce: three jobs per PR left PRs waiting hours for a runner.
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest]
         node: [20, 22, 24]
+        include:
+          - os: macos-latest
+            node: 24
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0

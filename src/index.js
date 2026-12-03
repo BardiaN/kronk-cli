@@ -3,6 +3,7 @@ import { stdin, stdout } from 'node:process';
 import { homedir } from 'node:os';
 import { readFile } from 'node:fs/promises';
 import { config, DEFAULT_MODEL, applyLimits, warnIfInsecure, warnConfigProblems } from './config.js';
+import { runInterrupt, drainInterrupts, toolInFlight, resetTools } from './hooks.js';
 import { listModels, listModelDetails, listLoaded, modelLimits, tokenize, modelSeesImages } from './client.js';
 import { pickDefault, chatModels, ensureLoaded } from './boot.js';
 import { resolveModel } from './resolve.js';
@@ -450,7 +451,10 @@ async function oneShot(prompt) {
     { role: 'user', content: prompt },
   ];
   const ac = new AbortController();
-  process.on('SIGINT', () => ac.abort());
+  process.on('SIGINT', () => {
+    if (!ac.signal.aborted) runInterrupt(config.hooks, { tool: toolInFlight(), model: config.model });
+    ac.abort();
+  });
 
   // One shot prints no banner, so the mode that auto-approves every command was
   // also the one that said nothing about what was confining them. On stderr, so
@@ -486,6 +490,7 @@ async function oneShot(prompt) {
   } finally {
     mcp?.close();
     term.ready();
+    await drainInterrupts();
   }
 }
 
@@ -575,8 +580,11 @@ async function main() {
     historySize: 500,
     // Ctrl-C aborts the in-flight request instead of killing the process.
     onSigint: () => {
-      if (ac) { ac.abort(); ac = null; console.log(c.yellow('\n  interrupted')); }
-      else { console.log(); rl.close(); }
+      if (ac) {
+        // Before the abort unwinds the turn, so the tool it was in is still known.
+        runInterrupt(config.hooks, { tool: toolInFlight(), model: config.model });
+        ac.abort(); ac = null; console.log(c.yellow('\n  interrupted'));
+      } else { console.log(); rl.close(); }
     },
   });
 
@@ -964,6 +972,7 @@ async function main() {
     const sent = [...pendingImages.splice(0), ...inlineImages];
     messages.push({ role: 'user', content: buildContent(expanded ?? input, sent) });
     ac = new AbortController();
+    resetTools();
     term.working();
     // Interactive terminal only: a pipe has no one to type, and the REPL's
     // readline is the thing that reads. See src/steer.js.
@@ -1004,6 +1013,7 @@ async function main() {
 
   rl.close();
   mcp?.close();
+  await drainInterrupts();
   // Transcripts are disposable by construction; a session that ends tidily
   // takes its own with it. `sweep` at startup is what catches the ones a crash
   // left behind, because this line is exactly what a crash skips.

@@ -12,7 +12,7 @@ import { c, fmtUsage, spinner, liveLine, toolResultLines } from './ui.js';
 import { markdownStream } from './markdown.js';
 import { compact, isOverflow, report } from './compact.js';
 import { maybeDistill } from './distill.js';
-import { runPre, runPost } from './hooks.js';
+import { runPre, runPost, trackTool } from './hooks.js';
 import {
   carryChecklist, clearPlan, openItems, outstandingLines, planLines, pushNudge,
 } from './plan.js';
@@ -157,6 +157,7 @@ export async function runTurn({
   // `taskTools` is empty below the top level, which is the whole recursion
   // guard: a sub-agent is never handed the tool that spawns one.
   const tools = [...toolset, ...taskTools(depth), ...(mcp ? mcp.toolDefs() : [])];
+  const knownTools = new Set(tools.map((t) => t.function.name));
   let totalUsage = null;
   let step = 0;
   let compacted = false;
@@ -374,7 +375,9 @@ export async function runTurn({
           if (pre.blocked) return { pre, result: `error: blocked by a pre-tool hook: ${pre.message}` };
           const images = [];
           const vision = await visionFor(b.name, bArgs);
-          const result = await runTool(b.name, bArgs, { images, vision, allowRead: allowed.get(b) });
+          const untrack = trackTool(b.name, knownTools);
+          let result;
+          try { result = await runTool(b.name, bArgs, { images, vision, allowRead: allowed.get(b) }); } finally { untrack(); }
           if (result.startsWith(IMAGE_NOT_SHOWN)) warnNoVisionOnce(model, (l) => out(c.yellow(l)));
           return { pre, result, images, post: await runPost(config.hooks, b.name, bArgs, result) };
         });
@@ -488,35 +491,38 @@ export async function runTurn({
       }
 
       let result;
-      if (isTask) {
-        // No `liveLine` around this one. It rewrites the current line every
-        // 120 ms, which would erase the sub-agent's own output as fast as it
-        // is printed.
-        try {
-          result = await runTask(args, { run: runTurn, model, signal, approve, grant, readAccess, out });
-        } catch (e) {
-          // Errors are data here exactly as they are in `runTool`: a
-          // sub-agent that died does not take the turn that delegated to it
-          // down with it.
-          result = `error: the sub-agent failed — ${e.message}`;
+      const untrack = trackTool(call.name, knownTools);
+      try {
+        if (isTask) {
+          // No `liveLine` around this one. It rewrites the current line every
+          // 120 ms, which would erase the sub-agent's own output as fast as it
+          // is printed.
+          try {
+            result = await runTask(args, { run: runTurn, model, signal, approve, grant, readAccess, out });
+          } catch (e) {
+            // Errors are data here exactly as they are in `runTool`: a
+            // sub-agent that died does not take the turn that delegated to it
+            // down with it.
+            result = `error: the sub-agent failed — ${e.message}`;
+          }
+        } else {
+          const live = quiet ? QUIET_LIVE : liveLine();
+          try {
+            result = isMcp
+              ? await mcp.call(call.name, args)
+              : await runTool(call.name, args, {
+                  signal,
+                  allowRead,
+                  images: roundImages,
+                  vision: await visionFor(call.name, args),
+                  onProgress: (info) => live.update({ ...info, window }),
+                });
+          } finally {
+            live.done();
+          }
+          if (typeof result === 'string' && result.startsWith(IMAGE_NOT_SHOWN)) warnNoVisionOnce(model, (l) => out(c.yellow(l)));
         }
-      } else {
-        const live = quiet ? QUIET_LIVE : liveLine();
-        try {
-          result = isMcp
-            ? await mcp.call(call.name, args)
-            : await runTool(call.name, args, {
-                signal,
-                allowRead,
-                images: roundImages,
-                vision: await visionFor(call.name, args),
-                onProgress: (info) => live.update({ ...info, window }),
-              });
-        } finally {
-          live.done();
-        }
-        if (typeof result === 'string' && result.startsWith(IMAGE_NOT_SHOWN)) warnNoVisionOnce(model, (l) => out(c.yellow(l)));
-      }
+      } finally { untrack(); }
 
       // set_plan hands back a rendering of what the harness just stored; paying a
       // second model call to paraphrase our own text would be pure waste.

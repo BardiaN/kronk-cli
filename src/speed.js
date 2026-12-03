@@ -36,6 +36,7 @@ function load() {
 }
 
 const finite = (n) => typeof n === 'number' && Number.isFinite(n) && n > 0;
+const tenth = (n) => Math.round(Number(n) * 10) / 10;
 const blend = (old, sample) => (finite(old) ? old * (1 - SMOOTHING) + sample * SMOOTHING : sample);
 
 /**
@@ -51,11 +52,13 @@ export function recordSpeed(id, size, usage) {
     const all = load();
     const prev = all[id]?.size === size ? all[id] : { size, n: 0 };
     const ttft = usage.time_to_first_token_ms;
+    // Rebuilt from plain rounded numbers: what Kronk sent is never written
+    // as it arrived, only a figure this function computed from it.
     const entry = {
       size,
-      tps: blend(prev.tps, tps),
-      ...(finite(ttft) || finite(prev.ttft) ? { ttft: blend(prev.ttft, finite(ttft) ? ttft : prev.ttft) } : {}),
-      n: prev.n + 1,
+      tps: tenth(blend(prev.tps, tps)),
+      ...(finite(ttft) || finite(prev.ttft) ? { ttft: tenth(blend(prev.ttft, finite(ttft) ? ttft : prev.ttft)) } : {}),
+      n: Math.min(Math.trunc(prev.n) + 1, 1e6),
     };
     all[id] = entry;
     privateDir(ROOT());

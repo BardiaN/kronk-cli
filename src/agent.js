@@ -1,7 +1,7 @@
 import { streamChat, modelSeesImages } from './client.js';
 import { DENIED_BY_SETTINGS, deniedBySettingsMessage } from './approval.js';
 import {
-  TOOLS, NEEDS_APPROVAL, runTool, describe, preview, mcpNeedsApproval,
+  TOOLS, NEEDS_APPROVAL, runTool, bound, describe, preview, mcpNeedsApproval,
   grantsNeeded, rememberGrants, declineGrants, credentialMatches,
   readCheck, readTarget, grantReadFolder, declineRead, session,
 } from './tools.js';
@@ -408,7 +408,7 @@ export async function runTurn({
           }
           if (result.startsWith('error:')) toolResultLines(result).forEach((l) => out(l));
           else out(c.grey(`  ✓ ${result.split('\n').length} lines`));
-          messages.push({ role: 'tool', tool_call_id: b.id, content: result });
+          messages.push({ role: 'tool', tool_call_id: b.id, content: bound(result) });
           if (!pre.blocked) roundImages.push(...ran[i].images);
         }
         continue;
@@ -528,7 +528,7 @@ export async function runTurn({
           const live = quiet ? QUIET_LIVE : liveLine();
           try {
             result = isMcp
-              ? await mcp.call(call.name, args)
+              ? bound(await mcp.call(call.name, args))
               : await runTool(call.name, args, {
                   signal,
                   allowRead,
@@ -560,7 +560,7 @@ export async function runTurn({
       if (failed) toolResultLines(result).forEach((l) => out(l));
       else if (call.name === 'set_plan') planLines().forEach((l) => out(l));
       else out(c.grey(`  ✓ ${result.split('\n').length} lines`));
-      messages.push({ role: 'tool', tool_call_id: call.id, content: result });
+      messages.push({ role: 'tool', tool_call_id: call.id, content: bound(result) });
     }
 
     // On the last tool result rather than in a message of its own, so the

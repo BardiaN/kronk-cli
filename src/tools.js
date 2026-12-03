@@ -209,6 +209,23 @@ export const clip = (s) => {
   return `${s.slice(0, head)}\n…[${dropped.toLocaleString()} chars elided from the middle]…\n${s.slice(-tail)}`;
 };
 
+const SEARCH_COLUMNS = 400;
+const SEARCH_BUFFER = 8 * 1024 * 1024;
+
+/** Shorten any line longer than SEARCH_COLUMNS, as ripgrep's --max-columns-preview does. */
+export const cutLongLines = (s) => s.split('\n')
+  .map((l) => (l.length > SEARCH_COLUMNS ? `${l.slice(0, SEARCH_COLUMNS)} [... line truncated]` : l)).join('\n');
+
+/** A search whose output outgrew the buffer is a big result, not a failure. */
+function overflowed(e) {
+  if (e?.code !== 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') return undefined;
+  const got = cutLongLines(String(e.stdout ?? ''));
+  return `${clip(got)}\n(results truncated: the output was too large. Narrow the search with a more specific pattern or a smaller path.)`;
+}
+
+/** Final guard: whatever a tool, hook or MCP server returned, it is bounded and a string. */
+export const bound = (r) => clip(typeof r === 'string' ? r : String(r ?? ''));
+
 /** Resolve against the session cwd, and keep the agent inside the launch root. */
 export function safe(p) {
   const abs = realDeep(resolve(real(session.cwd), p));
@@ -1049,10 +1066,17 @@ export async function runTool(name, args, opts = {}) {
         // than using the fact it was just handed.
         const NOTHING = '(no matches)';
         try {
-          const { stdout } = await exec('rg', ['-n', '--no-heading', '-m', '200', ...rgSkip, '--', args.pattern, where]);
+          const { stdout } = await exec('rg', [
+            '-n', '--no-heading', '-m', '200',
+            // One-line minified/JSON files run to megabytes: show a preview, not the line.
+            '--max-columns', String(SEARCH_COLUMNS), '--max-columns-preview',
+            ...rgSkip, '--', args.pattern, where,
+          ], { maxBuffer: SEARCH_BUFFER });
           return clip(stdout) || NOTHING;
         } catch (e) {
           if (e.code === 1) return NOTHING;
+          const partial = overflowed(e);
+          if (partial !== undefined) return partial;
           // No ripgrep on this machine, or it refused the pattern. grep is the
           // floor, and it needs the same exit-1 reading the call above has —
           // this is the branch CI never reaches, because its images ship rg.
@@ -1062,10 +1086,13 @@ export async function runTool(name, args, opts = {}) {
             // grep drops the filename when it is given exactly one file, and
             // this tool promises `file:line` prefixes — BSD grep prints them
             // either way, which is why a macOS-only check would not see it.
-            const { stdout } = await exec('grep', ['-rn', '-H', '-E', '-m', '200', ...grepSkip, '--', args.pattern, where]);
-            return clip(stdout) || NOTHING;
+            const { stdout } = await exec('grep', ['-rn', '-H', '-E', '-m', '200', ...grepSkip, '--', args.pattern, where],
+              { maxBuffer: SEARCH_BUFFER });
+            return clip(cutLongLines(stdout)) || NOTHING;
           } catch (err) {
             if (err.code === 1) return NOTHING;
+            const partial = overflowed(err);
+            if (partial !== undefined) return partial;
             throw err;
           }
         }
@@ -1085,6 +1112,8 @@ export async function runTool(name, args, opts = {}) {
     }
   } catch (e) {
     // Errors are data, not crashes — hand them back so the model can recover.
-    return `error: ${e.message}${e.stdout ? `\n${e.stdout}` : ''}${e.stderr ? `\n${e.stderr}` : ''}`;
+    // clip(): a failed command can carry megabytes of stdout, and an unbounded
+    // error string goes straight into the conversation.
+    return clip(`error: ${e.message}${e.stdout ? `\n${e.stdout}` : ''}${e.stderr ? `\n${e.stderr}` : ''}`);
   }
 }

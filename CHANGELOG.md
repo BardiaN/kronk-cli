@@ -6,6 +6,39 @@ Every entry is one squash-merged pull request, grouped by its [Conventional Comm
 
 Releases before `v0.2.0` predate the convention (#15) and are deliberately not back-filled — see the [releases page](https://github.com/BardiaN/kronk-cli/releases) for those.
 
+## 0.12.0 — 2026-12-03
+
+### Features
+
+- model profiles for the task tool, with measured speed and user overrides ([#170](https://github.com/BardiaN/kronk-cli/pull/170))
+- suggest the next message as ghost text at the REPL prompt ([#168](https://github.com/BardiaN/kronk-cli/pull/168))
+- /help <command> shows detailed help for one REPL command ([#159](https://github.com/BardiaN/kronk-cli/pull/159))
+- /status command that reports configuration health ([#163](https://github.com/BardiaN/kronk-cli/pull/163))
+- tab completion for slash commands and their arguments ([#157](https://github.com/BardiaN/kronk-cli/pull/157))
+- make a paste one undo step at the prompt ([#165](https://github.com/BardiaN/kronk-cli/pull/165))
+- /plan — a read-only planning turn, then approve and implement ([#161](https://github.com/BardiaN/kronk-cli/pull/161))
+- **hooks**: interrupt hook phase ([#155](https://github.com/BardiaN/kronk-cli/pull/155))
+
+### Fixes
+
+- bound every tool result so a huge search cannot overflow the context window ([#175](https://github.com/BardiaN/kronk-cli/pull/175))
+- harden and bound the suggested-next-message request ([#173](https://github.com/BardiaN/kronk-cli/pull/173))
+- release review findings (undo, /plan, task model, /model completion) ([#174](https://github.com/BardiaN/kronk-cli/pull/174))
+
+### Tests
+
+- **smoke**: opt the light model into delegation now that tiny models are left out ([#171](https://github.com/BardiaN/kronk-cli/pull/171))
+
+### Build
+
+- bump eslint to 10.16.0 and clear the cross-spawn and minimatch advisories ([#153](https://github.com/BardiaN/kronk-cli/pull/153))
+
+### CI
+
+- run macOS on one Node version per pull request ([#172](https://github.com/BardiaN/kronk-cli/pull/172))
+- bump ossf/scorecard-action from 2.5.0 to 2.6.0 ([#150](https://github.com/BardiaN/kronk-cli/pull/150))
+- bump the codeql-action group with 3 updates ([#149](https://github.com/BardiaN/kronk-cli/pull/149))
+
 ## 0.11.0 — 2026-11-12
 
 ### Features

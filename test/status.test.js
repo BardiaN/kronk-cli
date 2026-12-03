@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { statusReport, suggestKey, unknownKeys, KNOWN_KEYS } from '../src/status.js';
 import { parseHooks } from '../src/hooks.js';
+import { BUILTINS } from '../src/presets.js';
 
 const base = {
   version: '1.2.3', baseUrl: 'http://localhost:11435/v1', model: 'm/AGENT',
@@ -83,4 +84,14 @@ test('every config-file key src/config.js reads is in KNOWN_KEYS', () => {
   assert.ok(used.size > 20, 'the scan found the keys');
   const missing = [...used].filter((k) => !KNOWN_KEYS.includes(k));
   assert.deepEqual(missing, [], 'add new config keys to KNOWN_KEYS in src/status.js');
+});
+
+test('the hooks line counts interrupt hooks too', () => {
+  const hooks = parseHooks({ pre: [{ match: '.', command: 'a' }], interrupt: [{ command: 'b' }, { command: 'c' }] });
+  assert.match(text({ ...base, hooks }), /hooks +1 pre · 0 post · 2 interrupt/);
+  assert.match(text(base), /hooks +0 pre · 0 post · 0 interrupt/);
+});
+
+test('status is a built-in, so a preset cannot take the name and tab completion offers it', () => {
+  assert.ok(BUILTINS.has('status'));
 });

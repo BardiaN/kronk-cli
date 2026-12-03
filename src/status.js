@@ -47,7 +47,7 @@ export const unknownKeys = (keys = [], known = KNOWN_KEYS) => keys.filter((k) =>
  * @param {string} [s.model]
  * @param {{path:string,state:string,keys:string[]}} s.config
  * @param {string|null} [s.contextFile]      agent file loaded from the launch folder, if any
- * @param {{pre:Array,post:Array,dropped:number}} [s.hooks]  from parseHooks
+ * @param {{pre:Array,post:Array,interrupt:Array,dropped:number}} [s.hooks]  from parseHooks
  * @param {string[]} [s.toolNames]           every tool name the model can call
  * @param {boolean} [s.mcpRequested]
  * @param {Array<{name:string,tools:number}>} [s.mcpServers]  connected servers
@@ -73,8 +73,8 @@ export function statusReport(s = {}) {
   out.push(`config    ${cfg.path} · ${parsed}`);
   out.push(`context   ${s.contextFile ?? 'no agent file in the launch folder'}`);
 
-  const hooks = s.hooks ?? { pre: [], post: [], dropped: 0 };
-  out.push(`hooks     ${hooks.pre.length} pre · ${hooks.post.length} post`);
+  const hooks = s.hooks ?? { pre: [], post: [], interrupt: [], dropped: 0 };
+  out.push(`hooks     ${hooks.pre.length} pre · ${hooks.post.length} post · ${(hooks.interrupt ?? []).length} interrupt`);
   if (s.mcpRequested) {
     const ok = s.mcpServers ?? [];
     out.push(`mcp       ${ok.length ? ok.map((m) => `${m.name}(${m.tools})`).join(' · ') : 'none connected'}`);

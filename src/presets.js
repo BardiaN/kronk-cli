@@ -16,7 +16,7 @@ export const NAME = /^[a-z0-9-]+$/;
 export const BUILTINS = new Set([
   'help', 'clear', 'steps', 'auto', 'think', 'thinking', 'agents', 'theme',
   'models', 'tasks', 'mcp', 'plan', 'compact', 'context', 'model', 'file', 'exit',
-  'quit', 'presets', 'resume',
+  'quit', 'presets', 'resume', 'status',
 ]);
 
 export const userPromptsDir = () => join(homedir(), '.config', 'kronk-cli', 'prompts');

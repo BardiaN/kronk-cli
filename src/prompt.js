@@ -27,7 +27,7 @@ export class PromptClosed extends Error {
   constructor() { super('the prompt was closed'); this.name = 'PromptClosed'; }
 }
 
-export function deferredPrompt({ input, output, historySize = 500, onSigint } = {}) {
+export function deferredPrompt({ input, output, historySize = 500, onSigint, completer } = {}) {
   let rl = null;
   let closed = false;
   let waiting = null;              // the question currently unanswered, if any
@@ -37,7 +37,7 @@ export function deferredPrompt({ input, output, historySize = 500, onSigint } = 
 
   const open = () => {
     if (rl) return rl;
-    rl = readline.createInterface({ input, output, historySize });
+    rl = readline.createInterface({ input, output, historySize, ...(completer && { completer }) });
     undo = attachUndo(rl, input);
     rl.on('line', (line) => {
       if (waiting) { const w = waiting; waiting = null; w.resolve(line); }

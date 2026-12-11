@@ -65,6 +65,21 @@ export function parseSizeLabel(label) {
   return { total, active };
 }
 
+/**
+ * The size a model's name or id spells out: "Qwen4-35B-A3B" gives 35 and 3,
+ * "qwen2.5-coder-1.5b-q8_0" gives 1.5. Only a size standing as its own word
+ * counts, so the "2.5" in "qwen2.5" and the "E4B" in a Gemma id do not. Used
+ * when `general.size_label` is a shape parseSizeLabel cannot read, such as
+ * Qwen4's "256x23B" (experts x something), before falling back on file size,
+ * which a dynamic quant that keeps half its bytes at high precision throws off
+ * by a factor of two.
+ */
+export function sizeFromName(name) {
+  const m = /(?:^|[-_\s/])(\d+(?:\.\d+)?)([MBT])(?:-A(\d+(?:\.\d+)?)([MBT]))?(?=$|[-_\s/.])/i.exec(String(name ?? ''));
+  if (!m) return { total: null, active: null };
+  return parseSizeLabel(`${m[1]}${m[2]}${m[3] ? `-A${m[3]}${m[4]}` : ''}`);
+}
+
 const num = (v) => {
   const n = typeof v === 'string' && v.trim() === '' ? NaN : Number(v);
   return Number.isFinite(n) ? n : null;
@@ -104,6 +119,8 @@ export function deriveProfile(detail) {
   const quantization = detail?.quantization ?? null;
 
   let { total, active } = parseSizeLabel(meta['general.size_label']);
+  if (total == null) ({ total, active } = sizeFromName(meta['general.name']));
+  if (total == null) ({ total, active } = sizeFromName(detail?.id));
   let approx = false;
   let totalApprox = false;
   if (total == null) {
@@ -118,7 +135,8 @@ export function deriveProfile(detail) {
 
   const ctxNative = num(meta[`${arch}.context_length`]);
   const contextWindow = num(detail?.model_config?.['context-window']) ?? ctxNative;
-  const template = detail?.template ?? meta['tokenizer.chat_template'];
+  // Kronk 1.33 serves `template: ""` and keeps the real one in the metadata.
+  const template = [detail?.template, meta['tokenizer.chat_template']].find(hasTemplate);
   const toolCalling = hasTemplate(template) ? /tool/i.test(template) : null;
   const reasoning = hasTemplate(template) ? /think/i.test(template) : null;
   const vision = Boolean(detail?.has_projection);

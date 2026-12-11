@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { config, cleanOverrides } from '../src/config.js';
 import {
-  deriveProfile, parseSizeLabel, mergeOverride, profileText, refreshProfiles, resetProfiles,
+  deriveProfile, parseSizeLabel, sizeFromName, mergeOverride, profileText, refreshProfiles, resetProfiles,
   profileFor, describeModel, noteUsage, unmatchedOverrides, withinBudget, FAST_ACTIVE_MAX, DEEP_ACTIVE_MIN,
 } from '../src/profiles.js';
 import { modelDetail } from '../src/client.js';
@@ -20,6 +20,7 @@ const moe = fx('qwen36-moe');
 const dense = fx('qwen38-dense');
 const coder = fx('coder-1.5b');
 const vision = fx('inkling-vision');
+const qwen4 = fx('qwen4-moe');
 
 beforeEach(() => { config.speedDir = mkdtempSync(join(tmpdir(), 'kronk-speed-')); resetProfiles(); config.models = {}; setServedModels(null); });
 
@@ -71,6 +72,33 @@ test('a vision MoE whose size label is "128x1.8B" is sized from the file instead
   assert.ok(p.totalB > 20 && p.totalB < 35, `total ${p.totalB}`);
   assert.ok(p.activeB > 2 && p.activeB < 5, `active ${p.activeB}`);
   assert.ok(p.tags.includes('vision') && p.tags.includes('fast') && p.tags.includes('long-context'));
+});
+
+test('a size in a name counts only as its own word', () => {
+  assert.deepEqual(sizeFromName('Qwen4-35B-A3B'), { total: 35, active: 3 });
+  assert.deepEqual(sizeFromName('ggml-org/qwen2.5-coder-1.5b-q8_0'), { total: 1.5, active: null });
+  assert.deepEqual(sizeFromName('Qwen2.5 Coder 1.5B'), { total: 1.5, active: null });
+  assert.deepEqual(sizeFromName('unsloth/Swift-Qwen3.8-27B-Q8_0'), { total: 27, active: null });
+  assert.deepEqual(sizeFromName('google/gemma-4-E4B-it'), { total: null, active: null });
+  assert.deepEqual(sizeFromName('Inkling 2 Mini'), { total: null, active: null });
+  assert.deepEqual(sizeFromName(undefined), { total: null, active: null });
+});
+
+test('Qwen4 35B-A3B, labelled "256x23B" in a dynamic Q2 quant, is sized from its name: 3B active, fast', () => {
+  const p = deriveProfile(qwen4);
+  assert.equal(p.moe, true);
+  assert.equal(p.totalB, 35);
+  assert.equal(p.activeB, 3);
+  assert.equal(p.totalApprox, false);
+  assert.deepEqual(p.tags, ['fast', 'long-context', 'vision']);
+  assert.match(profileText(p), /^MoE 35B, ~3B active, fast/);
+});
+
+test('an empty top-level template falls back to the one in the metadata', () => {
+  assert.equal(qwen4.template, '');
+  const p = deriveProfile(qwen4);
+  assert.equal(p.toolCalling, true);
+  assert.equal(p.reasoning, true);
 });
 
 test('a missing template leaves tool calling unknown, and unknown is not "no tools"', () => {

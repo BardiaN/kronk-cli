@@ -1,0 +1,36 @@
+{
+  "id": "unsloth/Qwen4-35B-A3B-UD-Q2_K_XL",
+  "desc": "Qwen4-35B-A3B",
+  "size": 27681796384,
+  "quantization": "Q2_K",
+  "has_projection": true,
+  "metadata": {
+    "general.architecture": "qwen4exp",
+    "general.name": "Qwen4-35B-A3B",
+    "general.size_label": "256x23B",
+    "general.tags": "[unsloth]",
+    "qwen4exp.context_length": "1048576",
+    "qwen4exp.expert_count": "256",
+    "qwen4exp.expert_used_count": "8",
+    "tokenizer.chat_template": "- tool-result ordering is limited to text-only runs with explicit tool_call_id.\n{%- set enable_thinking = enable_thinking | default(none) -%}"
+  },
+  "model_config": {
+    "context-window": 131072,
+    "nseq-max": 1
+  },
+  "vram": {
+    "weights": {
+      "total_bytes": 27670789632,
+      "always_active_bytes": 13947026944,
+      "expert_bytes_total": 13723762688
+    },
+    "moe": {
+      "is_moe": true,
+      "expert_count": 256,
+      "expert_used_count": 8,
+      "has_shared_experts": false
+    }
+  },
+  "template": "",
+  "_trimmed": "GET /v1/kronk/models/<id> from Kronk 1.33.4, reduced to the fields src/profiles.js reads; template (empty at top level, as served) keeps one line mentioning tools and one mentioning thinking"
+}

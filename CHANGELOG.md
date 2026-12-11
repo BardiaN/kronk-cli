@@ -6,6 +6,18 @@ Every entry is one squash-merged pull request, grouped by its [Conventional Comm
 
 Releases before `v0.2.0` predate the convention (#15) and are deliberately not back-filled — see the [releases page](https://github.com/BardiaN/kronk-cli/releases) for those.
 
+## 0.12.1 — 2026-12-11
+
+### Fixes
+
+- size a model from its name when the GGUF size label is unreadable ([#182](https://github.com/BardiaN/kronk-cli/pull/182))
+
+### CI
+
+- bump actions/setup-node from 7.1.0 to 7.2.0 ([#181](https://github.com/BardiaN/kronk-cli/pull/181))
+- bump softprops/action-gh-release from 3.0.4 to 3.0.5 ([#180](https://github.com/BardiaN/kronk-cli/pull/180))
+- bump the codeql-action group with 3 updates ([#179](https://github.com/BardiaN/kronk-cli/pull/179))
+
 ## 0.12.0 — 2026-12-03
 
 ### Features

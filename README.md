@@ -1960,9 +1960,12 @@ in `/status`.
 | `tiny` | under 4B parameters in total: not for agent work |
 | `no-tools` | the chat template has no tool calling: not for agent work |
 
-Active parameters come from the size label (`35B-A3B` means 3B active), else from the share of the
-weights a token reads given the expert counts and sizes Kronk reports; a size taken from the file
-rather than the label is shown with `~`. Models tagged `tiny` or `no-tools` are left out of the
+Active parameters come from the size label (`35B-A3B` means 3B active). When the label is a shape
+that says neither (Qwen4 ships `256x23B`), the size the model's name or id spells out as its own word
+is used instead (`Qwen4-35B-A3B`). Failing both, the total is estimated from the file size and the
+active share from the expert counts and sizes Kronk reports; a size taken from the file is shown with
+`~`. The tool-calling and thinking checks read the chat template from the model's metadata when
+Kronk's top-level `template` field is empty, as it is since Kronk 1.33. Models tagged `tiny` or `no-tools` are left out of the
 `task` tool's model list.
 
 **Measured speed.** Every response already reports decode tokens per second and time to first

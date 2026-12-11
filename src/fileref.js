@@ -8,6 +8,16 @@ import { resolveFileArg, classifyBytes } from './filearg.js';
 const MAX_WORDS = 8;
 
 /** Whether a line has a `/file` reference, or an escaped `\/file` to unescape. */
+/**
+ * Whether a REPL line opens with an absolute path rather than a /command. A
+ * file dragged into a terminal arrives as `/Users/me/My\ File.md ...`, and a
+ * command name never holds a second `/`, so a first word that does (spaces
+ * escaped with a backslash count as part of the word) is a path: the line is a
+ * prompt, not an unknown command. `/model unsloth/x` is still a command, since
+ * its first word is `/model`.
+ */
+export const startsWithPath = (line) => /^\/(?:[^\s/\\]|\\.)*\//.test(line);
+
 export const mentionsFile = (line) => /(^|\s)\\?\/file(\s|$)/.test(line);
 
 /**

@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import { readFile } from 'node:fs/promises';
 import { config, configInfo, DEFAULT_MODEL, applyLimits, shouldPreserveThinking, warnIfInsecure, warnConfigProblems } from './config.js';
 import { statusReport } from './status.js';
-import { refreshProfiles, withinBudget, describeModel, unmatchedOverrides } from './profiles.js';
+import { refreshProfiles, withinBudget, describeModel, unmatchedOverrides, offerable } from './profiles.js';
 import { runInterrupt, drainInterrupts, toolInFlight, resetTools } from './hooks.js';
 import { listModels, listModelDetails, listLoaded, modelLimits, tokenize, modelSeesImages } from './client.js';
 import { pickDefault, chatModels, ensureLoaded } from './boot.js';
@@ -17,7 +17,7 @@ import { projectContext } from './context.js';
 import { forRequest } from './reasoning.js';
 import { helpFor } from './help.js';
 import { resolveFileArg, classifyBytes } from './filearg.js';
-import { mentionsFile, parseFileRefs, isBareRef, resolves, buildFileMessage } from './fileref.js';
+import { mentionsFile, startsWithPath, parseFileRefs, isBareRef, resolves, buildFileMessage } from './fileref.js';
 import { loadImage, buildContent, textOf, hasImage, warnNoVisionOnce, forWire } from './image.js';
 import { compact, report } from './compact.js';
 import { loadServers, McpHub, reportFailures } from './mcp.js';
@@ -32,7 +32,7 @@ import { completerFor } from './complete.js';
 import { requestSuggestion, worthAsking } from './suggest.js';
 import { AGENTS, setServedModels, taskTools } from './subagent.js';
 import { runLines, transcriptLines, sweep, cleanup } from './tasklog.js';
-import { runSetup, runKronk } from './setup.js';
+import { runSetup, runKronk, SETUP_USAGE, needsAgentProfile } from './setup.js';
 import { runRescue } from './rescue.js';
 import { VERSION, parseKronkVersion } from './version.js';
 import { updateStatus } from './update.js';
@@ -53,6 +53,11 @@ if (args.error) {
   process.exit(2);
 }
 
+if (args.help && args.words[0] === 'setup') {
+  console.log(SETUP_USAGE);
+  process.exit(0);
+}
+
 if (args.help) {
   console.log(`
   kronk-cli — a terminal agent for local models served by Kronk
@@ -65,7 +70,9 @@ if (args.help) {
   SUBCOMMANDS
     kronk-cli setup [--model <id>] [--context <n>] [-y] [--dry-run]
                                     pull the model, write its /AGENT profile to
-                                    ~/.kronk/models/model_config.yaml, restart Kronk
+                                    ~/.kronk/models/model_config.yaml, restart Kronk;
+                                    --model takes an id or a fragment, as -m does
+                                    (kronk-cli setup --help for details)
 
     kronk-cli rescue "<prompt>" [--role explore|code] [--model <id>] [-y|-a|--deny] [--steps <n>] [--json]
                                     submit a self-contained task; runs detached,
@@ -387,6 +394,9 @@ async function showModels() {
     console.log(`  ${mark} ${id.padEnd(w)}  ${c.grey(tags.join(' · '))}`);
     const profile = describeModel(id, { ttft: true });
     if (profile) console.log(c.grey(`    ${' '.repeat(w)}  ${profile}`));
+    if (needsAgentProfile(id, ids, offerable(id))) {
+      console.log(c.grey(`    ${' '.repeat(w)}  no /AGENT profile: kronk-cli setup --model ${id}`));
+    }
   }
 
   const totalLive = [...live.values()].reduce((a, b) => a + (b.vram_total ?? 0), 0);
@@ -1131,7 +1141,7 @@ async function main() {
     }
     // After every built-in, so a preset can never take a command's name.
     const expanded = inlined ?? resolveInvocation(input, presets);
-    if (inlined === null && input.startsWith('/') && expanded === null && parsePlanCommand(input) === null) { console.log(c.red(`  unknown command — /help`)); continue; }
+    if (inlined === null && input.startsWith('/') && !startsWithPath(input) && expanded === null && parsePlanCommand(input) === null) { console.log(c.red(`  unknown command — /help`)); continue; }
 
     const sent = [...pendingImages.splice(0), ...inlineImages];
     const planTask = parsePlanCommand(inlined ?? input);

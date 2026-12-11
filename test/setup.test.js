@@ -394,3 +394,109 @@ test('setup is dispatched as a subcommand, never sent to the model as a prompt',
   assert.equal(r.code, 2);
   assert.match(r.stderr, /setup takes no arguments/);
 });
+
+// ---- the target id, the restart race, and the help -----------------------
+
+import {
+  setupTarget, needsAgentProfile, waitForStop, readPid, kronkBasePath, processAlive,
+} from '../src/setup.js';
+import { spawn } from 'node:child_process';
+
+test('setupTarget: a bare id gets /AGENT, a fragment resolves like -m, a profile id is kept', () => {
+  const served = ['unsloth/Qwen4-35B-A3B-UD-Q2_K_XL', BASE, `${BASE}/AGENT`];
+  assert.deepEqual(setupTarget(undefined, served), { id: DEFAULT_MODEL, note: null });
+  assert.equal(setupTarget('unsloth/Qwen4-35B-A3B-UD-Q2_K_XL', served).id, 'unsloth/Qwen4-35B-A3B-UD-Q2_K_XL/AGENT');
+  assert.match(setupTarget('unsloth/Qwen4-35B-A3B-UD-Q2_K_XL', served).note, /added \/AGENT/);
+  assert.equal(setupTarget('Qwen4', served).id, 'unsloth/Qwen4-35B-A3B-UD-Q2_K_XL/AGENT');
+  assert.equal(setupTarget('Qwen3.6', served).id, `${BASE}/AGENT`, 'an existing profile is preferred');
+  assert.deepEqual(setupTarget(`${BASE}/FAST`, served), { id: `${BASE}/FAST`, note: null });
+  assert.equal(setupTarget('unsloth/Qwen3-0.6B-Q8_0', served).id, 'unsloth/Qwen3-0.6B-Q8_0/AGENT',
+    'a model not served yet keeps its full id, plus /AGENT');
+  assert.match(setupTarget('Qwen9', served).error, /full catalog id/);
+});
+
+test('--model with a bare id writes an /AGENT profile, not settings on the model itself', async () => {
+  const w = world({ yaml: ORIGINAL, downloaded: 'false' });
+  const r = await setup(['-y', '--model', 'unsloth/Qwen3-0.6B-Q8_0'], w);
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(w.read(), /^ {2}unsloth\/Qwen3-0\.6B-Q8_0\/AGENT:$/m);
+  assert.doesNotMatch(w.read(), /^ {2}unsloth\/Qwen3-0\.6B-Q8_0:$/m);
+  assert.match(r.stdout, /added \/AGENT/);
+});
+
+test('--model with a fragment of a served id resolves it; one matching nothing is refused', async () => {
+  const w = world({ yaml: ORIGINAL });
+  const r = await setup(['-y', '--model', 'Qwen3.6'], w);
+  assert.equal(r.code, 0, r.stderr);
+  assert.ok(w.read().split('\n').includes(`  ${BASE}/AGENT:`), w.read());
+
+  const w2 = world({ yaml: ORIGINAL });
+  const r2 = await setup(['-y', '--model', 'NoSuchModel'], w2);
+  assert.equal(r2.code, 2);
+  assert.match(r2.stderr, /full catalog id/);
+  assert.deepEqual(w2.spawned(), [], 'nothing was pulled or restarted');
+  assert.equal(w2.read(), ORIGINAL);
+});
+
+test('waitForStop waits for the PID to go, gives up at the timeout, and has nothing to wait for without one', async () => {
+  let left = 3;
+  assert.equal(await waitForStop(42, { pollMs: 1, alive: () => left-- > 0 }), true);
+  assert.equal(left, -1);
+  assert.equal(await waitForStop(42, { timeoutMs: 20, pollMs: 5, alive: () => true }), false);
+  assert.equal(await waitForStop(null, { alive: () => { throw new Error('not called'); } }), true);
+  assert.equal(processAlive(process.pid), true);
+});
+
+test('readPid reads Kronk\'s pid file under KRONK_BASE_PATH, else ~/.kronk, and distrusts junk', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kronk-pid-'));
+  assert.equal(kronkBasePath({ KRONK_BASE_PATH: dir }), dir);
+  assert.match(kronkBasePath({}), /\.kronk$/);
+  const f = join(dir, 'kronk.pid');
+  writeFileSync(f, '14826\n');
+  assert.equal(readPid(f), 14826);
+  writeFileSync(f, 'garbage');
+  assert.equal(readPid(f), null);
+  assert.equal(readPid(join(dir, 'missing.pid')), null);
+});
+
+test('the restart starts the new server only after the old process has exited', async () => {
+  // The old "server": a real process that takes a while to exit once told to,
+  // the way Kronk holds its database lock while it shuts down.
+  const w = world({ yaml: ORIGINAL });
+  const kronkDir = join(w.env.HOME, '.kronk');
+  mkdirSync(kronkDir);
+  const old = spawn(process.execPath, ['-e', `
+    const { appendFileSync } = require('node:fs');
+    process.on('SIGTERM', () => setTimeout(() => { appendFileSync(process.argv[1], 'old server exited\\n'); process.exit(0); }, 800));
+    setInterval(() => {}, 1000);
+  `, w.log], { stdio: 'ignore' });
+  writeFileSync(join(kronkDir, 'kronk.pid'), `${old.pid}\n`);
+  // The stub's `server stop` signals it and returns at once, as the real one does.
+  writeFileSync(join(w.dir, 'bin', 'kronk'), STUB.replace(
+    'exit ${KRONK_STUB_EXIT:-0}',
+    'if [ "$1 $2" = "server stop" ]; then read p < "$HOME/.kronk/kronk.pid"; kill "$p"; fi\nexit ${KRONK_STUB_EXIT:-0}',
+  ), { mode: 0o755 });
+  try {
+    const r = await setup(['-y'], w);
+    assert.equal(r.code, 0, r.stderr);
+    const lines = w.spawned().filter((l) => l.startsWith('server ') || l === 'old server exited');
+    assert.deepEqual(lines, ['server stop', 'old server exited', 'server start --detach']);
+  } finally { old.kill('SIGKILL'); }
+});
+
+test('needsAgentProfile: a bare agent-capable id with no /AGENT beside it', () => {
+  const ids = ['a/x', 'a/x/AGENT', 'a/y', 'a/tiny'];
+  assert.equal(needsAgentProfile('a/x', ids), false);
+  assert.equal(needsAgentProfile('a/x/AGENT', ids), false);
+  assert.equal(needsAgentProfile('a/y', ids), true);
+  assert.equal(needsAgentProfile('a/tiny', ids, false), false);
+});
+
+test('setup --help prints setup\'s own usage, not the general help', async () => {
+  const w = world({ yaml: ORIGINAL });
+  const r = await cli(['setup', '--help'], w, NO_SERVER);
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /kronk-cli setup \[--model <id>\]/);
+  assert.match(r.stdout, /\/AGENT is added when the id has no profile suffix/);
+  assert.doesNotMatch(r.stdout, /SUBCOMMANDS/);
+});

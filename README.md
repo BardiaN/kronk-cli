@@ -449,10 +449,22 @@ $ kronk-cli setup --dry-run --model unsloth/Qwen3-0.6B-Q8_0/AGENT
 
 | Flag | |
 |---|---|
-| `--model <id>` | Set up a model other than the default. A trailing `/AGENT` is a Kronk profile name, not a catalog id, so it is stripped before pulling |
+| `--model <id>` | Set up a model other than the default. Read the way `-m` reads it: an exact id, or a fragment of one Kronk is serving (`--model Qwen4`). A model it is not serving yet needs its full `owner/name` id. A bare id gets `/AGENT` added, because settings written on the bare id would change the model itself rather than add a profile beside it. The profile suffix is stripped again for the pull, since the catalog knows only the model |
 | `--context <n>` | Override the profile's `context-window`. Default `131072`, capped at the model's native maximum when Kronk reports one |
 | `-y`, `--yes` | Answer every prompt yes. Required in CI |
 | `--dry-run` | Print every action, including the exact YAML and the exact commands, and change nothing |
+
+`kronk-cli setup --help` prints this command's own usage and examples.
+
+**The restart waits for the old server to exit.** `kronk server stop` returns while the old
+process is still shutting down and holding its database lock. A server started in that window
+cannot take the lock and exits at once, which leaves nothing running. So setup reads the PID from
+Kronk's pid file (`$KRONK_BASE_PATH/kronk.pid`, default `~/.kronk/kronk.pid`) before stopping,
+waits up to 30 s for that process to be gone, and only then starts the new one. If it is still
+there after that, setup says so and stops instead of starting a second server.
+
+`kronk-cli --models` points here too: under any chat model fit for agent work that has no
+`/AGENT` profile beside it, it prints `no /AGENT profile: kronk-cli setup --model <id>`.
 
 Nothing slow or destructive happens without an answer: the pull, the file write and the restart
 are each confirmed. Declining exits 0 and prints the commands you would run by hand. If the
@@ -991,6 +1003,11 @@ instead — see [Steering a running task](#steering-a-running-task).
 | `/resume [n]` | list this directory's saved sessions; with `n`, replace the conversation with that one |
 | `/exit`, `/quit` | quit |
 
+A line whose first word holds a second `/` is a path, not a command. A file dragged into the
+terminal arrives as `/Users/me/My\ Notes.md …` and is sent to the model as a prompt instead of
+being refused as an unknown command. `/model unsloth/x` is still a command, because its first
+word is `/model`.
+
 ### Tab completion
 
 At a terminal, <kbd>Tab</kbd> completes a slash command and its argument: `/mo` offers `/model` and
@@ -1234,6 +1251,12 @@ memory it holds.
 > curl -X POST localhost:11435/v1/kronk/models/unload \
 >   -H 'Content-Type: application/json' -d '{"id":"<model-id>"}'
 > ```
+
+**When Kronk is busy.** If another client holds the memory a load needs, Kronk answers
+`503 … server busy: no idle pool entry available to evict`. That clears within seconds, so
+kronk-cli waits and sends the request again: after 1, 2, 4 and 8 s, about 15 s in all, before
+showing the error. Only that answer is retried, and only before anything has streamed. Ctrl-C
+during the wait stops it at once.
 
 ### Tip: use an `/AGENT` profile
 

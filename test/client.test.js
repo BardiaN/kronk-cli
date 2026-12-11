@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { samplingOverride, parseLimits, NO_LIMITS, streamChat } from '../src/client.js';
+import { samplingOverride, parseLimits, NO_LIMITS, streamChat, isServerBusy } from '../src/client.js';
 import { config, applyLimits, DEFAULT_MAX_TOKENS } from '../src/config.js';
 
 // Metadata as Kronk actually reports it (strings), matched against the
@@ -229,4 +229,75 @@ test('an HTTP error body without usage, or not JSON, throws with no usage event'
       assert.match(error.message, /^502 /);
     });
   }
+});
+
+// Kronk's own body when its pool has no idle entry to evict (Kronk 1.33.4).
+const BUSY = '{"error":{"message":"acquire: server busy: no idle pool entry available to evict","type":"server_error","code":"unavailable"}}';
+const OK_STREAM = 'data: {"choices":[{"delta":{"content":"ok"}}]}\n\ndata: [DONE]\n\n';
+
+test('a 503 "server busy" is retried until Kronk accepts the request, and the turn goes on', async () => {
+  let hits = 0;
+  await withStub((req, res) => {
+    hits += 1;
+    if (hits <= 2) { res.writeHead(503, { 'Content-Type': 'application/json' }); return res.end(BUSY); }
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    res.end(OK_STREAM);
+  }, async () => {
+    const { events, error } = await drain(streamChat({ ...CALL, busyDelays: [1, 1, 1] }));
+    assert.equal(error, null);
+    assert.equal(hits, 3);
+    assert.deepEqual(events.map((e) => e.type), ['text', 'done']);
+  });
+});
+
+test('"server busy" that never clears fails after the last wait, with the server\'s message', async () => {
+  let hits = 0;
+  await withStub((req, res) => {
+    hits += 1;
+    res.writeHead(503, { 'Content-Type': 'application/json' });
+    res.end(BUSY);
+  }, async () => {
+    const { error } = await drain(streamChat({ ...CALL, busyDelays: [1, 1] }));
+    assert.equal(hits, 3, 'the first try and one per wait');
+    assert.match(error.message, /^503 .*server busy/);
+  });
+});
+
+test('other errors are not retried: a 503 that is not "busy", and a 500', async () => {
+  for (const [status, body] of [[503, '{"error":{"message":"model failed to load","code":"internal"}}'], [500, BUSY]]) {
+    let hits = 0;
+    await withStub((req, res) => {
+      hits += 1;
+      res.writeHead(status, { 'Content-Type': 'application/json' });
+      res.end(body);
+    }, async () => {
+      const { error } = await drain(streamChat({ ...CALL, busyDelays: [1, 1] }));
+      assert.equal(hits, 1, `${status} ${body}`);
+      assert.ok(error);
+    });
+  }
+});
+
+test('an interrupt during the busy wait ends the request at once', async () => {
+  await withStub((req, res) => {
+    res.writeHead(503, { 'Content-Type': 'application/json' });
+    res.end(BUSY);
+  }, async () => {
+    const ac = new AbortController();
+    setTimeout(() => ac.abort(), 50);
+    const t = Date.now();
+    const { error } = await drain(streamChat({ ...CALL, signal: ac.signal, busyDelays: [10_000] }));
+    assert.ok(Date.now() - t < 2000, 'did not sit out the 10 s wait');
+    assert.equal(error?.name, 'AbortError');
+  });
+});
+
+test('isServerBusy needs a 503 that says busy or unavailable', () => {
+  const e = (status, body) => Object.assign(new Error(`${status}`), { status, body });
+  assert.equal(isServerBusy(e(503, BUSY)), true);
+  assert.equal(isServerBusy(e(503, '{"error":{"code":"unavailable"}}')), true);
+  assert.equal(isServerBusy(e(503, 'model failed to load')), false);
+  assert.equal(isServerBusy(e(500, BUSY)), false);
+  assert.equal(isServerBusy(new Error('fetch failed')), false);
+  assert.equal(isServerBusy(undefined), false);
 });

@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  mentionsFile, parseFileRefs, isBareRef, resolves, buildFileMessage,
+  mentionsFile, startsWithPath, parseFileRefs, isBareRef, resolves, buildFileMessage,
 } from '../src/fileref.js';
 import { loadImage } from '../src/image.js';
 import { resolveFileArg } from '../src/filearg.js';
@@ -121,3 +121,14 @@ test('buildFileMessage: a path above the launch folder is attached, because the 
     assert.match(b.contexts[0], /from above/);
   } finally { rmSync(up, { force: true }); session.readFiles.clear(); }
 }));
+
+test('a line opening with a dragged-in path is a prompt, not an unknown /command', () => {
+  // As a terminal pastes a dropped file: spaces escaped with a backslash.
+  assert.equal(startsWithPath('/Users/me/Desktop/Channel\\ V2\\ cutover\\ —\\ error\\ check.md check health'), true);
+  assert.equal(startsWithPath('/tmp/x.log what failed?'), true);
+  assert.equal(startsWithPath('/a\\ b/c'), true);
+  // Commands, even ones whose arguments hold slashes, stay commands.
+  for (const cmd of ['/help', '/model unsloth/Qwen4-35B-A3B-UD-Q2_K_XL/AGENT', '/file /tmp/x', '/steps 5', '/tmp']) {
+    assert.equal(startsWithPath(cmd), false, cmd);
+  }
+});

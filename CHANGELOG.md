@@ -6,6 +6,12 @@ Every entry is one squash-merged pull request, grouped by its [Conventional Comm
 
 Releases before `v0.2.0` predate the convention (#15) and are deliberately not back-filled — see the [releases page](https://github.com/BardiaN/kronk-cli/releases) for those.
 
+## 0.12.2 — 2026-12-11
+
+### Fixes
+
+- setup writes an /AGENT profile and survives the restart race; pasted paths and a busy Kronk no longer end a turn ([#184](https://github.com/BardiaN/kronk-cli/pull/184))
+
 ## 0.12.1 — 2026-12-11
 
 ### Fixes

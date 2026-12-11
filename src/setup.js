@@ -14,9 +14,11 @@ import readline from 'node:readline/promises';
 import { spawn } from 'node:child_process';
 import { accessSync, constants, copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
+import { homedir } from 'node:os';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { config, DEFAULT_MODEL } from './config.js';
 import { listModels, modelLimits } from './client.js';
+import { resolveModel } from './resolve.js';
 import { c } from './ui.js';
 
 /** The documented defaults for an agent profile. See README, "Tip: use an /AGENT profile". */
@@ -27,6 +29,9 @@ const NSEQ_MAX = 2;
 /** How long to wait for the server to answer again after a restart. */
 const RESTART_TIMEOUT_MS = 90_000;
 const RESTART_POLL_MS = 1000;
+/** How long to wait for the old server process to exit after `kronk server stop`. */
+const STOP_TIMEOUT_MS = 30_000;
+const STOP_POLL_MS = 100;
 
 /**
  * `catalog show` prints the whole tokenizer vocabulary — megabytes of it. Only
@@ -44,6 +49,67 @@ export function baseModelId(id) {
   const parts = id.split('/');
   return parts.length > 2 ? parts.slice(0, -1).join('/') : id;
 }
+
+/**
+ * What setup writes a profile for, from what was asked (`--model`, else the
+ * configured model) and what Kronk is serving. Pure.
+ *
+ * `--model` reads the way `-m` does: an exact id wins, else a fragment of a
+ * served one, preferring an existing /AGENT profile. A bare `owner/name` is the
+ * model itself, not a profile, and writing settings onto it is never what
+ * "set this model up as an agent" means — so `/AGENT` is added, and said.
+ * A fragment that matches nothing served cannot be pulled either: the catalog
+ * needs the full id.
+ *
+ * @returns {{id:string, note:string|null}|{error:string}}
+ */
+export function setupTarget(want, served = []) {
+  if (!want) return { id: DEFAULT_MODEL, note: null };
+  const resolved = resolveModel(want, served) ?? want;
+  if (!resolved.includes('/')) {
+    return {
+      error: `"${want}" matches no model Kronk is serving, and a model it is not serving yet `
+        + 'needs its full catalog id (owner/name), e.g. unsloth/Qwen3.6-35B-A3B-UD-Q4_K_M',
+    };
+  }
+  const matched = resolved === want ? null : `matched "${want}"`;
+  if (resolved.split('/').length > 2) return { id: resolved, note: matched };
+  return {
+    id: `${resolved}/AGENT`,
+    note: [matched, 'added /AGENT: the bare id is the model itself, not a profile'].filter(Boolean).join(' · '),
+  };
+}
+
+/**
+ * Whether `--models` should suggest setup for this id: a bare `owner/name`
+ * chat model fit for agent work that has no `<id>/AGENT` beside it. Pure.
+ */
+export function needsAgentProfile(id, ids, agentOk = true) {
+  return agentOk && id.split('/').length === 2 && !ids.includes(`${id}/AGENT`);
+}
+
+/** `kronk-cli setup --help`. */
+export const SETUP_USAGE = `
+  kronk-cli setup [--model <id>] [--context <n>] [-y] [--dry-run]
+
+  Pull a model, write an /AGENT profile for it to Kronk's model_config.yaml,
+  and restart Kronk so the profile is read. Each step asks first.
+
+    --model <id>     the model to set up (default: the configured model, else
+                     ${DEFAULT_MODEL})
+                     a fragment of a served id is enough, as with -m;
+                     a model not served yet needs its full owner/name id;
+                     /AGENT is added when the id has no profile suffix
+    --context <n>    the profile's context-window (default ${DEFAULT_CONTEXT},
+                     capped at the model's native maximum)
+    -y, --yes        answer every question yes
+    --dry-run        print every action and change nothing
+
+  EXAMPLES
+    kronk-cli setup --dry-run
+    kronk-cli setup --model Qwen4             writes <served Qwen4 id>/AGENT
+    kronk-cli setup --model unsloth/Qwen3-0.6B-Q8_0 --context 32768
+`;
 
 /** Ids are plain enough to sit unquoted in YAML, but do not bet the file on it. */
 const YAML_SAFE = /^[A-Za-z0-9._/@+-]+$/;
@@ -313,8 +379,9 @@ async function walk({ model, context, dryRun, ask }) {
 
   // 1 — the server. Setup never starts it: that is the user's decision to make.
   step(1, 'Checking the Kronk server');
+  let ids;
   try {
-    const ids = await listModels();
+    ids = await listModels();
     detail(`${config.baseUrl} · serving ${ids.length} model${ids.length === 1 ? '' : 's'}`);
   } catch (e) {
     console.error(c.red(`\n  Cannot reach Kronk at ${config.baseUrl}`));
@@ -324,10 +391,16 @@ async function walk({ model, context, dryRun, ask }) {
   }
 
   // 2 — the target, and the catalog id underneath it.
-  const target = model ?? config.model ?? DEFAULT_MODEL;
-  const base = baseModelId(target);
   step(2, 'Resolving the target');
+  const resolved = setupTarget(model ?? config.model, ids);
+  if (resolved.error) {
+    console.error(c.red(`\n  ${resolved.error}\n`));
+    return 2;
+  }
+  const target = resolved.id;
+  const base = baseModelId(target);
   detail(`profile  ${target}`);
+  if (resolved.note) detail(c.grey(`         ${resolved.note}`));
   detail(`catalog  ${base}`);
 
   // Every later step shells out, so find the binary before promising anything.
@@ -408,8 +481,18 @@ async function walk({ model, context, dryRun, ask }) {
   }
 
   line();
+  // `kronk server stop` returns while the old process is still shutting down
+  // and holding its database lock; a server started in that window cannot
+  // take the lock and exits at once. So wait for the old process to be gone.
+  const oldPid = readPid();
   const stopped = await runKronk(['server', 'stop'], { stream: true });
   if (stopped.code !== 0) detail(`kronk server stop exited ${stopped.code} — continuing`);
+  if (!await waitForStop(oldPid)) {
+    console.error(c.yellow(`\n  The old Kronk process (PID ${oldPid}) is still running after ${STOP_TIMEOUT_MS / 1000}s.`));
+    console.error(c.grey('  Starting a second one now would fail on its database lock. Once it exits:'));
+    console.error(c.cyan('    kronk server start --detach\n'));
+    return 1;
+  }
   const started = await runKronk(['server', 'start', '--detach'], { stream: true });
   if (started.code !== 0) {
     console.error(c.red(`\n  kronk server start --detach exited ${started.code}.`));
@@ -533,6 +616,39 @@ async function commit({ path, next, shown, dryRun, ask, made }) {
 }
 
 /** Poll /models until the restarted server answers, or give up and say so. */
+/** Kronk's data directory: `KRONK_BASE_PATH`, else ~/.kronk. */
+export function kronkBasePath(env = process.env) {
+  return env.KRONK_BASE_PATH || join(homedir(), '.kronk');
+}
+
+/** The PID in Kronk's pid file, or null when there is none worth trusting. */
+export function readPid(path = join(kronkBasePath(), 'kronk.pid')) {
+  try {
+    const pid = Number(readFileSync(path, 'utf8').trim());
+    return Number.isInteger(pid) && pid > 1 ? pid : null;
+  } catch { return null; }
+}
+
+/** Whether a process with this PID exists. EPERM means it does, owned by someone else. */
+export function processAlive(pid) {
+  try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
+}
+
+/**
+ * Resolve true once `pid` has exited, false if it outlives `timeoutMs`. No PID
+ * means Kronk had no pid file, and `kronk server stop` only stops a server it
+ * started from one, so there is nothing to wait for.
+ */
+export async function waitForStop(pid, { timeoutMs = STOP_TIMEOUT_MS, pollMs = STOP_POLL_MS, alive = processAlive } = {}) {
+  if (!pid) return true;
+  const deadline = Date.now() + timeoutMs;
+  while (alive(pid)) {
+    if (Date.now() >= deadline) return false;
+    await sleep(pollMs);
+  }
+  return true;
+}
+
 async function waitForServer() {
   const deadline = Date.now() + RESTART_TIMEOUT_MS;
   for (;;) {

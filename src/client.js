@@ -1,4 +1,5 @@
 import { config, headers } from './config.js';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { createSseParser, accumulateToolCalls, errorUsage, errorFrame } from './sse.js';
 
 async function req(path, init = {}) {
@@ -6,6 +7,8 @@ async function req(path, init = {}) {
   if (!res.ok) {
     const body = await res.text();
     const err = new Error(`${res.status} ${path} — ${body.slice(0, 400)}`);
+    err.status = res.status;
+    err.body = body.slice(0, 4000);
     // Kept off the message so overflow detection and display are unchanged.
     try { err.usage = errorUsage(JSON.parse(body)); } catch { err.usage = null; }
     throw err;
@@ -201,30 +204,59 @@ export async function tokenize(model, input) {
  *   {type:'usage',     value}   (also ahead of a thrown error that carries usage)
  *   {type:'done',      calls, finish}
  */
+/**
+ * Waits between attempts when Kronk answers 503 "server busy": its pool had no
+ * idle entry to evict, usually because another client's request holds the
+ * memory a load needs. That clears in seconds, so the turn waits instead of
+ * ending. About 15 s in all, then the error is shown as before.
+ */
+export const BUSY_RETRY_DELAYS_MS = [1000, 2000, 4000, 8000];
+
+/**
+ * Whether a request error is Kronk's temporary "server busy". Only a 503
+ * marked unavailable or busy counts: anything else (a bad request, a model that
+ * does not fit at all, a crash) fails as it always did.
+ */
+export function isServerBusy(err) {
+  if (err?.status !== 503) return false;
+  return /server busy|"code"\s*:\s*"unavailable"/i.test(err.body ?? err.message ?? '');
+}
+
 export async function* streamChat({
   model, messages, tools, signal, maxTokens, noThink, preserveThinking, toolChoice,
+  busyDelays = BUSY_RETRY_DELAYS_MS,
 }) {
   let res;
-  try {
-    res = await req('/chat/completions', {
-      method: 'POST',
-      signal,
-      body: JSON.stringify({
-        model,
-        messages,
-        ...(tools?.length ? { tools, tool_choice: toolChoice ?? 'auto' } : {}),
-        stream: true,
-        stream_options: { include_usage: true },
-        max_completion_tokens: maxTokens,
-        ...(noThink ? { enable_thinking: false } : {}),
-        ...(preserveThinking ? { chat_template_kwargs: { preserve_thinking: true } } : {}),
-      }),
-    });
-  } catch (e) {
-    // Usage first, error second: the caller accounts for the tokens, then
-    // handles the failure as it always did.
-    if (e.usage) yield { type: 'usage', value: e.usage };
-    throw e;
+  // Retried only here, before anything has streamed: nothing has been shown
+  // or accounted for yet, so sending the same request again is invisible.
+  for (let attempt = 0; ; attempt++) {
+    try {
+      res = await req('/chat/completions', {
+        method: 'POST',
+        signal,
+        body: JSON.stringify({
+          model,
+          messages,
+          ...(tools?.length ? { tools, tool_choice: toolChoice ?? 'auto' } : {}),
+          stream: true,
+          stream_options: { include_usage: true },
+          max_completion_tokens: maxTokens,
+          ...(noThink ? { enable_thinking: false } : {}),
+          ...(preserveThinking ? { chat_template_kwargs: { preserve_thinking: true } } : {}),
+        }),
+      });
+      break;
+    } catch (e) {
+      if (isServerBusy(e) && attempt < busyDelays.length && !signal?.aborted) {
+        // An interrupt during the wait rejects here, as it would have in fetch.
+        await sleep(busyDelays[attempt], undefined, { signal });
+        continue;
+      }
+      // Usage first, error second: the caller accounts for the tokens, then
+      // handles the failure as it always did.
+      if (e.usage) yield { type: 'usage', value: e.usage };
+      throw e;
+    }
   }
 
   const reader = res.body.getReader();

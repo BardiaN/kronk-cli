@@ -60,6 +60,22 @@ jobs:
           # regression and must fail rather than skip.
           KRONK_SANDBOX_REQUIRED: "1"
 
+  windows:
+    # Native Windows is untested, so this is a probe, not a gate: it is not in
+    # ci-ok and continue-on-error keeps a failure from marking the PR red.
+    # Read it to find what breaks before deciding whether to support Windows.
+    if: github.event_name == 'pull_request'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+
   smoke:
     if: github.event_name == 'pull_request'
     # The CLI must start and print help without a Kronk server present.

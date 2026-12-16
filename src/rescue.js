@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { mkdirSync, openSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { config, DEFAULT_MODEL, applyLimits } from './config.js';
 import { listModels, modelLimits } from './client.js';
@@ -36,7 +37,10 @@ export const EXIT_CODES = { done: 0, stopped: 1, interrupted: 2, failed: 3 };
 /** How often a waiting caller, or a queued worker, checks the record again. */
 const POLL_MS = 300;
 
-const CLI = new URL('./index.js', import.meta.url).pathname;
+// fileURLToPath, not URL.pathname: pathname keeps percent-escapes (a space in
+// the install path becomes %20) and gives /C:/... on Windows, so the worker
+// would fail to start.
+const CLI = fileURLToPath(new URL('./index.js', import.meta.url));
 
 const verbs = ['status', 'wait', 'result'];
 

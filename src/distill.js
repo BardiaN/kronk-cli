@@ -4,6 +4,7 @@ import { c } from './ui.js';
 import { AGENT_FILES } from './context.js';
 import { projectPromptsDir, userPromptsDir } from './presets.js';
 import { basename, dirname, resolve } from 'node:path';
+import { session } from './tools.js';
 
 /** Most raw characters sent to the summarizer; the rest would not fit its window. */
 export const DISTILL_INPUT_MAX = 60_000;
@@ -122,17 +123,20 @@ export async function distill(raw, { command, model, signal, tool, args } = {}) 
  */
 export function isInstructionFile(path) {
   if (typeof path !== 'string' || !path) return false;
-  const name = basename(path);
-  if (name === 'SKILL.md' || AGENT_FILES.includes(name)) return true;
+  // Case-blind: APFS and NTFS open `agents.md` as AGENTS.md.
+  const name = basename(path).toLowerCase();
+  if (name === 'skill.md' || AGENT_FILES.some((f) => f.toLowerCase() === name)) return true;
   if (!name.endsWith('.md')) return false;
-  const dir = resolve(dirname(path));
-  return dir === userPromptsDir() || dir === resolve(projectPromptsDir(process.cwd()));
+  const dir = resolve(session.cwd, dirname(path));
+  return dir === userPromptsDir() || dir === resolve(projectPromptsDir(session.cwd));
 }
 
 /** Worth distilling? Small results are cheaper left alone. */
 export function shouldDistill(result, { tool, args } = {}) {
   if (!config.distill || typeof result !== 'string') return false;
   if (tool === 'read_file') {
+    // An explicit slice is already the exact text asked for; distilling it would loop.
+    if (args?.offset != null || args?.limit != null) return false;
     if (isInstructionFile(args?.path)) return false;
     return result.length >= config.distillReadAt;
   }

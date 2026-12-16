@@ -75,6 +75,8 @@ test('a large SKILL.md or context-file read passes through untouched', () => {
     assert.equal(shouldDistill(big(n), { tool: 'read_file', args: { path } }), false, path);
   }
   assert.equal(isInstructionFile('src/app.js'), false);
+  assert.equal(isInstructionFile('docs/agents.md'), true);
+  assert.equal(isInstructionFile('x/skill.md'), true);
 });
 
 test('a large plain file below the read_file threshold is not distilled; a bash log of that size is', () => {
@@ -91,4 +93,11 @@ test('read_file offset and limit return the exact lines', () => {
   assert.equal(sliceLines(text, { offset: 2, limit: 2 }), 'b\nc');
   assert.equal(sliceLines(text, { offset: 4 }), 'd\ne');
   assert.equal(sliceLines(text, { limit: 1 }), 'a');
+});
+
+test('a read_file with offset or limit is never distilled', () => {
+  const n = config.distillReadAt + 1000;
+  assert.equal(shouldDistill(big(n), { tool: 'read_file', args: { path: 'min.js', offset: 1 } }), false);
+  assert.equal(shouldDistill(big(n), { tool: 'read_file', args: { path: 'min.js', limit: 50 } }), false);
+  assert.equal(shouldDistill(big(n), { tool: 'read_file', args: { path: 'min.js' } }), true);
 });

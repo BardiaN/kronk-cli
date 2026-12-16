@@ -61,3 +61,34 @@ test('recognises varied failure vocabularies', () => {
     assert.equal(keyLines(line).length, 1, `missed: ${line}`);
   }
 });
+
+import { shouldDistill, isInstructionFile } from '../src/distill.js';
+import { sliceLines } from '../src/tools.js';
+import { config } from '../src/config.js';
+
+const big = (n) => 'x'.repeat(n);
+
+test('a large SKILL.md or context-file read passes through untouched', () => {
+  const n = config.distillReadAt + 1000;
+  for (const path of ['.claude/skills/gabb-env/SKILL.md', 'AGENTS.md', 'sub/CLAUDE.md', 'KRONK.md']) {
+    assert.equal(isInstructionFile(path), true, path);
+    assert.equal(shouldDistill(big(n), { tool: 'read_file', args: { path } }), false, path);
+  }
+  assert.equal(isInstructionFile('src/app.js'), false);
+});
+
+test('a large plain file below the read_file threshold is not distilled; a bash log of that size is', () => {
+  const n = config.distillAt + 5000;
+  assert.ok(n < config.distillReadAt);
+  assert.equal(shouldDistill(big(n), { tool: 'read_file', args: { path: 'src/app.js' } }), false);
+  assert.equal(shouldDistill(big(n), { tool: 'bash', args: { cmd: 'npm test' } }), true);
+  assert.equal(shouldDistill(big(config.distillReadAt), { tool: 'read_file', args: { path: 'src/app.js' } }), true);
+});
+
+test('read_file offset and limit return the exact lines', () => {
+  const text = ['a', 'b', 'c', 'd', 'e'].join('\n');
+  assert.equal(sliceLines(text, {}), text);
+  assert.equal(sliceLines(text, { offset: 2, limit: 2 }), 'b\nc');
+  assert.equal(sliceLines(text, { offset: 4 }), 'd\ne');
+  assert.equal(sliceLines(text, { limit: 1 }), 'a');
+});

@@ -1,6 +1,9 @@
 import { streamChat, tokenize } from './client.js';
 import { config } from './config.js';
 import { c } from './ui.js';
+import { AGENT_FILES } from './context.js';
+import { projectPromptsDir, userPromptsDir } from './presets.js';
+import { basename, dirname, resolve } from 'node:path';
 
 /** Most raw characters sent to the summarizer; the rest would not fit its window. */
 export const DISTILL_INPUT_MAX = 60_000;
@@ -71,7 +74,7 @@ export function keyLines(raw, limit = 60) {
  * conversation, so a 40k-token build log costs the agent a few hundred tokens
  * instead of a third of its window. This call's own context is discarded.
  */
-export async function distill(raw, { command, model, signal } = {}) {
+export async function distill(raw, { command, model, signal, tool, args } = {}) {
   const tailKeep = 2000;
   let summary = '';
 
@@ -91,8 +94,13 @@ export async function distill(raw, { command, model, signal } = {}) {
   const signals = keyLines(raw);
   const tail = raw.length > tailKeep ? raw.slice(-tailKeep) : raw;
 
+  const reread = tool === 'read_file' && args?.path
+    ? `The exact text is not lost: call read_file on ${args.path} again with offset (first line, from 1) and limit (line count) to get any part verbatim. Do not use bash sed or cat for that.`
+    : '';
+
   return [
     `[output distilled — ${raw.length.toLocaleString()} chars summarized in a separate context]`,
+    reread,
     '',
     signals.length
       ? `--- error/warning lines, extracted verbatim (authoritative) ---\n${signals.join('\n')}`
@@ -107,13 +115,32 @@ export async function distill(raw, { command, model, signal } = {}) {
   ].filter(Boolean).join('\n');
 }
 
+/**
+ * Files the model was told to follow: a summary of one is the wrong thing to
+ * hand over. Skill files, the context files src/context.js loads, and preset
+ * prompt files.
+ */
+export function isInstructionFile(path) {
+  if (typeof path !== 'string' || !path) return false;
+  const name = basename(path);
+  if (name === 'SKILL.md' || AGENT_FILES.includes(name)) return true;
+  if (!name.endsWith('.md')) return false;
+  const dir = resolve(dirname(path));
+  return dir === userPromptsDir() || dir === resolve(projectPromptsDir(process.cwd()));
+}
+
 /** Worth distilling? Small results are cheaper left alone. */
-export function shouldDistill(result) {
-  return config.distill && typeof result === 'string' && result.length >= config.distillAt;
+export function shouldDistill(result, { tool, args } = {}) {
+  if (!config.distill || typeof result !== 'string') return false;
+  if (tool === 'read_file') {
+    if (isInstructionFile(args?.path)) return false;
+    return result.length >= config.distillReadAt;
+  }
+  return result.length >= config.distillAt;
 }
 
 export async function maybeDistill(result, opts) {
-  if (!shouldDistill(result)) return result;
+  if (!shouldDistill(result, opts)) return result;
   // `out` so a sub-agent's distillation prints inside its own indented block
   // rather than at the caller's margin. See runTask in src/subagent.js.
   const out = opts.out ?? console.log;

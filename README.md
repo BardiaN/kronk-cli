@@ -1099,6 +1099,7 @@ with the repository, so read it as you would any other file you cloned.
 | `KRONK_CONFIG` | `~/.kronk-cli.json` | Path to the config file, so tests and throwaway runs stay off the real one |
 | `KRONK_DISTILL` | `true` | `false` disables tool-output distillation |
 | `KRONK_DISTILL_AT` | `8000` | Characters of output that trigger distillation |
+| `KRONK_DISTILL_READ_AT` | `28000` | The same for `read_file` results, which are held to a higher bar |
 | `KRONK_SUBAGENTS` | `true` | `false` removes the `task` tool |
 | `KRONK_SPEED_DIR` | `<tmp>/kronk-cli-speed` | Where measured model speed is kept — see [Model profiles](#model-profiles) |
 | `KRONK_SUBAGENT_MODEL` | the main model | Default model for a task that names none itself — substring match, same as `KRONK_MODEL`. A task can pick its own from what Kronk is serving, see [Picking a model per task](#picking-a-model-per-task) |
@@ -1693,6 +1694,14 @@ put their errors last.
 |---|---|---|
 | `KRONK_DISTILL` | `true` | `false` keeps every result whole |
 | `KRONK_DISTILL_AT` | `8000` | Result size in characters that triggers it |
+| `KRONK_DISTILL_READ_AT` | `28000` | Threshold for `read_file` results |
+
+`read_file` is treated differently, because a file is read to be quoted or edited and a summary
+cannot be the base for an edit. `SKILL.md`, `AGENTS.md`, `CLAUDE.md`, the other context files
+(`KRONK.md`, `.cursorrules`, `CONVENTIONS.md`) and preset prompt files are **never** distilled.
+Any other file is distilled only past `KRONK_DISTILL_READ_AT`, and the digest then says so and tells
+the model to call `read_file` again with `offset` (first line, from 1) and `limit` (line count) for
+the exact text. `read_file` takes those two optional parameters for the same reason.
 
 ### What if a command outputs more than the context window?
 

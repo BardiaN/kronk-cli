@@ -119,6 +119,10 @@ export const config = {
   // never enters the conversation. Set KRONK_DISTILL=false to keep it whole.
   distill: (process.env.KRONK_DISTILL ?? String(file.distill ?? 'true')) !== 'false',
   distillAt: Number(process.env.KRONK_DISTILL_AT ?? file.distillAt ?? 8000),
+  // A file the model asked for is read to be quoted or edited, so it is held
+  // to a much higher bar than command output. Just under the 30,000-character
+  // cap on any single result, so a clipped read can still be distilled.
+  distillReadAt: Number(process.env.KRONK_DISTILL_READ_AT ?? file.distillReadAt ?? 28000),
   // Delegation. A sub-agent runs one task in a context of its own and hands
   // back only its report, so what it read never enters this conversation —
   // src/subagent.js has the argument. The step cap is finite where the main

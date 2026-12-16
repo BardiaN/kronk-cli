@@ -1,30 +1,30 @@
 name: ci
 
-# Gates pull requests. Nothing here runs on master: the branch is
+# Gates pull requests. Nothing but the macOS job runs on master: the branch is
 # pull-request-only and must be up to date before merging, so the commit that
 # lands is the commit these checks passed on. The release pipeline re-runs lint
-# and tests before it publishes anything.
+# and tests, and the macOS check, before it publishes anything.
 on:
   pull_request:
+  # Schedules run only from the default branch, and GitHub disables them after
+  # 60 days without repository activity. This is a backstop for the macOS job,
+  # which is not part of the merge gate.
+  schedule:
+    - cron: "17 3 * * *"
 
 permissions:
   contents: read
 
 jobs:
   check:
+    if: github.event_name == 'pull_request'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
-      # Every supported Node version on Linux; macOS once, on the newest. macOS is
-      # here for what is platform-specific (sandbox-exec, the fs and pty paths),
-      # which does not vary with the Node version, and hosted macOS runners are
-      # scarce: three jobs per PR left PRs waiting hours for a runner.
+      # Every supported Node version on Linux. macOS has its own job below.
       matrix:
         os: [ubuntu-latest]
         node: [20, 22, 24]
-        include:
-          - os: macos-latest
-            node: 24
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -35,12 +35,32 @@ jobs:
       - run: npm run lint
       - run: npm test
         env:
-          # macOS always has sandbox-exec, so a missing backend there is a real
-          # regression and must fail rather than skip. Linux runners forbid the
-          # user namespaces bwrap needs; the sandbox-linux job covers that path.
-          KRONK_SANDBOX_REQUIRED: ${{ runner.os == 'macOS' && '1' || '' }}
+          # Linux runners forbid the user namespaces bwrap needs, so the
+          # sandbox tests skip here; the sandbox-linux job covers that path.
+          KRONK_SANDBOX_REQUIRED: ""
+
+  macos:
+    # For what is platform-specific (sandbox-exec, the fs and pty paths), which
+    # does not vary with the Node version. Hosted macOS runners are scarce and
+    # PRs waited hours for one, so this job is deliberately NOT in ci-ok: a
+    # queued, cancelled or stranded leg shows as a mark on the PR without
+    # blocking the merge. release.yml runs the same check before it publishes,
+    # and the nightly schedule covers master in between.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+        env:
+          # macOS always has sandbox-exec, so a missing backend is a real
+          # regression and must fail rather than skip.
+          KRONK_SANDBOX_REQUIRED: "1"
 
   smoke:
+    if: github.event_name == 'pull_request'
     # The CLI must start and print help without a Kronk server present.
     runs-on: ubuntu-latest
     steps:
@@ -58,6 +78,7 @@ jobs:
       - run: npm pack --dry-run
 
   sandbox-linux:
+    if: github.event_name == 'pull_request'
     # GitHub's runners disable unprivileged user namespaces, so bwrap cannot
     # start and the confinement tests would skip while CI stayed green. Run them
     # somewhere namespaces are permitted, so the Linux path is proven and not
@@ -76,9 +97,9 @@ jobs:
 
   # A single stable context for branch protection to require. Matrix jobs get
   # names like "check (ubuntu-latest, 20)", which change whenever the matrix
-  # does and cannot be pinned in a ruleset.
+  # does and cannot be pinned in a ruleset. The macos job is left out on purpose.
   ci-ok:
-    if: always()
+    if: github.event_name == 'pull_request' && always()
     needs: [check, smoke, sandbox-linux]
     runs-on: ubuntu-latest
     steps:

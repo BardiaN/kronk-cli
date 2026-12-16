@@ -36,6 +36,9 @@ export function startStub({
   // `running` and not just instantaneously `done`) — everyone else leaves it
   // at 0 and sees no change at all.
   delayMs = 0,
+  // Called the moment a completion request arrives, before any delay — how a
+  // test knows the CLI is mid-request without guessing at timing.
+  onChat = null,
 } = {}) {
   const chat = [];
   const queue = [...turns];
@@ -84,6 +87,7 @@ export function startStub({
       let raw = '';
       req.on('data', (d) => { raw += d; });
       return req.on('end', async () => {
+        onChat?.();
         if (delayMs) await new Promise((r) => { setTimeout(r, delayMs); });
         const body = JSON.parse(raw);
         chat.push(body);

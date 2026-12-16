@@ -486,8 +486,13 @@ async function oneShot(prompt) {
     { role: 'user', content: prompt },
   ];
   const ac = new AbortController();
+  let interrupted = false;
   process.on('SIGINT', () => {
-    if (!ac.signal.aborted) runInterrupt(config.hooks, { tool: toolInFlight(), model: config.model });
+    // A second Ctrl-C while the first is still draining the hook or unwinding
+    // the turn is a hard stop. 'exit' still kills the bash jobs.
+    if (interrupted) process.exit(130);
+    interrupted = true;
+    runInterrupt(config.hooks, { tool: toolInFlight(), model: config.model });
     ac.abort();
   });
 
@@ -526,6 +531,9 @@ async function oneShot(prompt) {
     mcp?.close();
     term.ready();
     await drainInterrupts();
+    // 128 + SIGINT, as a shell reports a process Ctrl-C killed. After the drain
+    // so the hook has run, and over a plain failure: the interrupt is the cause.
+    if (interrupted) process.exitCode = 130;
   }
 }
 

@@ -396,6 +396,8 @@ kronk-cli --auto "make the tests pass"      # unattended, runs the whole task
 kronk-cli setup                             # first run: model, profile, restart
 ```
 
+A one-shot run stopped with Ctrl-C exits `130` (after the `interrupt` hook has finished; a second Ctrl-C exits at once), so a script can tell an interrupted run from a finished one. A completed run exits `0`.
+
 ---
 
 ## Subcommands

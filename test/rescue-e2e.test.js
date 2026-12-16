@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { mkdtempSync } from 'node:fs';
@@ -19,7 +20,7 @@ import { startStub } from './fixtures/kronk-stub.js';
  */
 
 const run = promisify(execFile);
-const CLI = new URL('../src/index.js', import.meta.url).pathname;
+const CLI = fileURLToPath(new URL('../src/index.js', import.meta.url));
 
 /** A fresh HOME and a fresh rescue store for one test, so nothing bleeds between them. */
 function newEnv(stubUrl) {

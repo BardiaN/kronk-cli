@@ -1,4 +1,5 @@
 import { ansi } from './theme.js';
+import { graphemeWidths } from './suggest.js';
 
 /**
  * Each colour resolves its escape when it is called, not when this module is
@@ -128,6 +129,46 @@ export function statusLine({ model, auto, yes, noThink, noPreserve, mcp, steps, 
 }
 
 /**
+ * Cut `text` to at most `cols` display columns so a redrawn line never wraps
+ * (a wrapped line leaves rows that `\r` plus clear-line cannot reach). ANSI
+ * escapes take no width and are never split; wide and pictographic characters
+ * count 2, combining marks 0. If anything was cut, `…` ends the line and open
+ * styling is reset. Pure.
+ */
+export function fitColumns(text, cols) {
+  if (!(cols >= 1)) return '';
+  const toks = []; // { s, w } in order; escapes have w 0 and are never split
+  let used = 0;
+  let styled = false;
+  // eslint-disable-next-line no-control-regex -- matching escapes is the point
+  for (const part of String(text).split(/(\x1b\[[0-9;?]*[ -/]*[@-~])/)) {
+    if (part.startsWith('\x1b[')) { toks.push({ s: part, w: 0 }); styled = true; continue; }
+    for (const { segment, w } of graphemeWidths(part) ?? [...part].map((segment) => ({ segment, w: 1 }))) {
+      toks.push({ s: segment, w });
+      used += w;
+    }
+  }
+  if (used <= cols) return toks.map((t) => t.s).join('');
+  // Keep what fits in cols - 1 columns, then the ellipsis.
+  let out = '';
+  let room = cols - 1;
+  for (const { s, w } of toks) {
+    if (w > room) break;
+    out += s; room -= w;
+  }
+  return `${out}…${styled ? '\x1b[0m' : ''}`;
+}
+
+/** A command's trailing output as one safe line: no escapes, tabs or control characters. */
+export function plainTail(s) {
+  return String(s)
+    // eslint-disable-next-line no-control-regex
+    .replace(/\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?|\x1b./g, '')
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\x00-\x1f\x7f-\x9f]+/g, ' ');
+}
+
+/**
  * Live progress for a running command: elapsed time, line count, and the last
  * line it printed. Redraws in place so a long build shows movement instead of
  * looking like a hang.
@@ -157,8 +198,10 @@ export function liveLine() {
       parts.push(`→${k(tok)} ctx ${pct}%${capped ? ' capped' : ''}`);
     }
     const head = `    ${c.cyan(frames[i++ % frames.length])} ${c.grey(parts.join(' · '))}`;
-    const tail = lastLine ? `  ${c.grey(lastLine)}` : '';
-    process.stdout.write(`\r${head}${tail}\x1b[K`);
+    const tail = lastLine ? `  ${c.grey(plainTail(lastLine))}` : '';
+    // Re-read the width every frame: the window can be resized mid-command.
+    const cols = (process.stdout.columns || 80) - 1;
+    process.stdout.write(`\r${fitColumns(head + tail, cols)}\x1b[K`);
   };
   const timer = setInterval(() => { last.seconds += 0.12; draw(); }, 120);
   return {

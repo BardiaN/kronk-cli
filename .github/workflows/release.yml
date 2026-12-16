@@ -64,8 +64,34 @@ jobs:
           VERSION: ${{ needs.gate.outputs.version }}
         run: node scripts/changelog.mjs --section "$VERSION" > /dev/null
 
+  # The macOS check moved here from the pull-request gate, where a scarce
+  # hosted runner stalled merges. It is a dependency of `tag`, not only of the
+  # publish jobs: the tag is what makes `gate` answer "already tagged", so a
+  # macOS leg that is stranded or fails after the tag existed would leave a
+  # tagged commit with nothing published and no way to re-run. Ahead of the tag,
+  # `gh run rerun <id> --failed` re-runs just this leg and what follows it.
+  macos:
+    needs: gate
+    if: needs.gate.outputs.release == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm test
+        env:
+          KRONK_SANDBOX_REQUIRED: "1"
+      # Named on its own so the log shows the seatbelt sandbox ran, and so it
+      # still fails loudly if `npm test` ever stops covering it.
+      - name: the sandbox really confines on macOS
+        run: node --test test/sandbox.test.js
+        env:
+          KRONK_SANDBOX_REQUIRED: "1"
+
   tag:
-    needs: [gate, verify]
+    needs: [gate, verify, macos]
     runs-on: ubuntu-latest
     permissions:
       contents: write        # create the tag this release is named for

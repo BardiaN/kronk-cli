@@ -104,6 +104,8 @@ through one function in `src/client.js`.
 - Node 20+
 - A running Kronk server with at least one chat model
 
+**Platforms.** Linux and macOS are supported and tested, and each sandboxes the `bash` tool (`bwrap` on Linux, seatbelt on macOS). On Windows, use WSL, which takes the Linux path. Native Windows is untested: there is no sandbox for `bash` there (model commands run unconfined) and a `bash` must be on your PATH.
+
 ```bash
 kronk model pull unsloth/Qwen3.6-35B-A3B-UD-Q4_K_M
 kronk server start --detach

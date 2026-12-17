@@ -179,3 +179,48 @@ test('contextLines counts tool schemas and images, and labels estimate vs measur
   assert.match(lines[2], /9\.0k\/131k .*measured by the server/);
   assert.equal(contextLines({ messageTokens: 1, toolTokens: 1, window: 100, messages: 1 }).map(strip).filter((l) => /measured/.test(l)).length, 0);
 });
+
+import { fitColumns, plainTail } from '../src/ui.js';
+import { displayWidth } from '../src/suggest.js';
+
+const cols = (s) => displayWidth(strip(s));
+
+test('fitColumns leaves a line that fits alone', () => {
+  assert.equal(fitColumns('hello', 10), 'hello');
+  assert.equal(fitColumns('hello', 5), 'hello');
+});
+
+test('fitColumns cuts a long line to the width, ending in an ellipsis', () => {
+  const out = fitColumns('x'.repeat(200), 40);
+  assert.equal(cols(out), 40);
+  assert.ok(out.endsWith('…'));
+});
+
+test('fitColumns counts wide characters and arrows by display columns', () => {
+  for (const line of ['日本語のテキスト'.repeat(10), '—→ '.repeat(60), '😀'.repeat(50), 'á'.repeat(100)]) {
+    for (const n of [1, 2, 7, 20, 39]) assert.ok(cols(fitColumns(line, n)) <= n, `${line.slice(0, 6)} @${n}`);
+  }
+  assert.equal(cols(fitColumns('日本語日本語', 5)), 5);
+});
+
+test('fitColumns ignores ANSI escapes when measuring and never cuts inside one', () => {
+  const line = `\x1b[36m⠋\x1b[0m \x1b[90m${'word '.repeat(40)}\x1b[0m`;
+  const out = fitColumns(line, 30);
+  assert.ok(cols(out) <= 30);
+  assert.ok(out.endsWith('…\x1b[0m'));
+  // eslint-disable-next-line no-control-regex
+  assert.doesNotMatch(strip(out), /\x1b|\[/);
+  assert.equal(fitColumns('\x1b[1mhi\x1b[0m', 2), '\x1b[1mhi\x1b[0m');
+});
+
+test('plainTail strips escapes, tabs and control characters', () => {
+  assert.equal(plainTail('a\tb\x1b[31mred\x1b[0m\rc\x07'), 'a bred c ');
+});
+
+test('a live frame with long wide output never exceeds the terminal width', () => {
+  const tail = plainTail('5. When the apply succeeds — GitLab **merges the MR** → `main` 日本語 😀\t'.repeat(5));
+  for (const width of [20, 40, 80]) {
+    const frame = fitColumns(`    \x1b[36m⠋\x1b[0m \x1b[90m0s · 140 lines · →2.1k ctx 2%\x1b[0m  \x1b[90m${tail}\x1b[0m`, width - 1);
+    assert.ok(cols(frame) <= width - 1);
+  }
+});

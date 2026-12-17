@@ -402,7 +402,7 @@ export async function runTurn({
           if (pre.blocked) out(c.red('  ✗ blocked by hook'));
           else {
             result = await maybeDistill(result, {
-              model, signal, out, command: describe(b.name, parsed.get(b)),
+              model, signal, out, command: describe(b.name, parsed.get(b)), tool: b.name, args: parsed.get(b),
             });
             if (post.note) result = `${result}\n${post.note}`;
           }
@@ -551,7 +551,7 @@ export async function runTurn({
       post.warnings.forEach((w) => out(c.yellow(`  ${w} (post-hook for ${call.name})`)));
       if (call.name !== 'set_plan' && !isTask) {
         result = await maybeDistill(result, {
-          model, signal, out, command: args.cmd ?? describe(call.name, args),
+          model, signal, out, command: args.cmd ?? describe(call.name, args), tool: call.name, args,
         });
       }
       // After distilling, so a short note is never summarised away.

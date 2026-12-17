@@ -6,7 +6,7 @@ import { join } from 'node:path';
 const exec = promisify(execFile);
 
 /** Files that, by convention, tell an agent how to work in this repo. */
-const AGENT_FILES = ['AGENTS.md', 'CLAUDE.md', 'KRONK.md', '.cursorrules', 'CONVENTIONS.md'];
+export const AGENT_FILES = ['AGENTS.md', 'CLAUDE.md', 'KRONK.md', '.cursorrules', 'CONVENTIONS.md'];
 const AGENT_FILE_CAP = 6000;
 const LISTING_CAP = 60;
 

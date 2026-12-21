@@ -6,6 +6,31 @@ Every entry is one squash-merged pull request, grouped by its [Conventional Comm
 
 Releases before `v0.2.0` predate the convention (#15) and are deliberately not back-filled — see the [releases page](https://github.com/BardiaN/kronk-cli/releases) for those.
 
+## 0.12.3 — 2026-12-21
+
+### Fixes
+
+- rescue starts its worker when kronk-cli is installed under a path with a space ([#193](https://github.com/BardiaN/kronk-cli/pull/193))
+- distillation no longer summarises files the model was told to follow ([#189](https://github.com/BardiaN/kronk-cli/pull/189))
+- keep the live tool-output preview within the terminal width ([#190](https://github.com/BardiaN/kronk-cli/pull/190))
+- a one-shot run stopped with Ctrl-C exits 130 ([#191](https://github.com/BardiaN/kronk-cli/pull/191))
+
+### Tests
+
+- run the suite on native Windows and check it at release ([#198](https://github.com/BardiaN/kronk-cli/pull/198))
+
+### Build
+
+- bump eslint from 10.16.0 to 10.17.0 ([#194](https://github.com/BardiaN/kronk-cli/pull/194))
+
+### CI
+
+- bump softprops/action-gh-release from 3.0.5 to 3.0.6 ([#196](https://github.com/BardiaN/kronk-cli/pull/196))
+- bump the codeql-action group across 1 directory with 3 updates ([#195](https://github.com/BardiaN/kronk-cli/pull/195))
+- run the OS-specific checks only at release ([#197](https://github.com/BardiaN/kronk-cli/pull/197))
+- probe native Windows in a non-blocking job and state the supported platforms ([#188](https://github.com/BardiaN/kronk-cli/pull/188))
+- run the macOS check at release, keep it on PRs outside ci-ok, add a nightly run ([#187](https://github.com/BardiaN/kronk-cli/pull/187))
+
 ## 0.12.2 — 2026-12-11
 
 ### Fixes

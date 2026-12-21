@@ -255,6 +255,19 @@ async function readRegular(file, label) {
   } finally { await fh.close(); }
 }
 
+/**
+ * The lines `offset` (1-based) through `offset + limit - 1`, or the whole text
+ * when neither is given. This is how the model re-reads exactly what a
+ * distilled result summarised, without going through `bash sed`.
+ */
+export function sliceLines(text, { offset, limit } = {}) {
+  const start = Number.isInteger(offset) && offset > 1 ? offset - 1 : 0;
+  const count = Number.isInteger(limit) && limit > 0 ? limit : undefined;
+  if (!start && count === undefined) return text;
+  const lines = text.split('\n');
+  return lines.slice(start, count === undefined ? undefined : start + count).join('\n');
+}
+
 /** `~` and `~/x` to the home directory; anything else untouched. */
 const untilde = (p) => (p === '~' ? homedir() : String(p).startsWith('~/') ? join(homedir(), String(p).slice(2)) : p);
 
@@ -335,7 +348,7 @@ export const def = (name, description, properties, required) => ({
 
 export const TOOLS = [
   def('read_file', 'Read a UTF-8 text file relative to the working directory, or at any path: one outside the launch folder asks the user first. A PNG, JPEG, WebP or GIF (10 MB at most) is shown to you as an image instead, if your model can see.',
-    { path: { type: 'string' } }, ['path']),
+    { path: { type: 'string' }, offset: { type: 'integer', description: 'First line to return, counting from 1.' }, limit: { type: 'integer', description: 'Most lines to return.' } }, ['path']),
 
   def('write_file', 'Create a new text file, or replace one wholesale. To change part of an existing file use edit_file. Requires user approval.',
     { path: { type: 'string' }, content: { type: 'string' } }, ['path', 'content']),
@@ -1011,7 +1024,7 @@ export async function runTool(name, args, opts = {}) {
           return `image attached: ${args.path} (${img.mime}, ${img.bytes.toLocaleString()} bytes). It follows this result as a user message.`;
         }
         const file = safeRead(args.path, { kind: 'read_file', allow: opts.allowRead });
-        return clip(await readRegular(file, args.path));
+        return clip(sliceLines(await readRegular(file, args.path), args));
       }
 
       case 'write_file':

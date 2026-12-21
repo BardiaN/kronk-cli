@@ -4,7 +4,7 @@
 
 /** Top-level keys `~/.kronk-cli.json` understands (src/config.js, plus `mcpServers` in src/mcp.js). */
 export const KNOWN_KEYS = [
-  'autoCompact', 'baseUrl', 'compactAt', 'denyUnapproved', 'distill', 'distillAt', 'hooks',
+  'autoCompact', 'baseUrl', 'compactAt', 'denyUnapproved', 'distill', 'distillAt', 'distillReadAt', 'hooks',
   'maxSteps', 'maxTokens', 'mcpServers', 'model', 'modelConfigPath', 'models', 'noThink', 'presets',
   'preserveThinking', 'replayReasoning', 'rescueDir', 'sandboxReadable', 'sessionDir',
   'showThinking', 'speedDir', 'subagentModel', 'subagentSteps', 'subagents', 'suggest', 'taskLog',

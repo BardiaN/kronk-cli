@@ -27,7 +27,7 @@ function newEnv(stubUrl) {
   const home = mkdtempSync(join(tmpdir(), 'kronk-rescue-e2e-home-'));
   const rescueDir = mkdtempSync(join(tmpdir(), 'kronk-rescue-e2e-store-'));
   const env = {
-    ...process.env, KRONK_URL: stubUrl, KRONK_RESCUE_DIR: rescueDir, HOME: home, NO_COLOR: '1',
+    ...process.env, KRONK_URL: stubUrl, KRONK_RESCUE_DIR: rescueDir, HOME: home, USERPROFILE: home, NO_COLOR: '1',
   };
   delete env.KRONK_MODEL;
   delete env.KRONK_WARM;

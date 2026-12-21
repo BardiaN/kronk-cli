@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseHooks, matching, decide, runHook, runPre, runPost, runInterrupt, drainInterrupts, trackTool, safeName, toolInFlight, resetTools } from '../src/hooks.js';
 import { mkdtempSync, existsSync, readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -44,7 +44,7 @@ test('decide maps exit codes, timeouts and onFailure', () => {
 });
 
 test('runHook feeds the payload on stdin and KRONK_TOOL in the env', async () => {
-  const h = hooks([{ command: node(`${readStdin}console.log(j.tool+"|"+j.args.cmd+"|"+process.env.KRONK_TOOL)})`) }]).pre[0];
+  const h = hooks([{ command: node(`${readStdin}console.log(j.tool+'|'+j.args.cmd+'|'+process.env.KRONK_TOOL)})`) }]).pre[0];
   const r = await runHook(h, { tool: 'bash', args: { cmd: 'ls' }, cwd: '.' });
   assert.equal(r.code, 0);
   assert.equal(r.stdout.trim(), 'bash|ls|bash');
@@ -159,12 +159,14 @@ test('a tool name the model invented is never recorded, and env names are saniti
   assert.equal(run.stderr.trim(), 'evil_name_x');
 });
 
-test('a still-running interrupt hook is killed when the process exits', async () => {
+test('a still-running interrupt hook is killed when the process exits', {
+  skip: process.platform === 'win32' && 'the hook is a POSIX shell line (echo $$, sleep) and the kill check uses POSIX signal 0',
+}, async () => {
   const { spawnSync } = await import('node:child_process');
   const dir = mkdtempSync(join(tmpdir(), 'kronk-exit-'));
   const pidFile = join(dir, 'pid');
   const src = fileURLToPath(new URL('../src/hooks.js', import.meta.url));
-  const script = `import { parseHooks, runInterrupt } from ${JSON.stringify(src)};
+  const script = `import { parseHooks, runInterrupt } from ${JSON.stringify(pathToFileURL(src).href)};
     const h = parseHooks({ interrupt: [{ command: 'echo $$ > ${pidFile}; sleep 30', timeout: 60 }] });
     runInterrupt(h, {}); setTimeout(() => process.exit(0), 700);`;
   spawnSync(process.execPath, ['--input-type=module', '-e', script], { timeout: 10_000 });

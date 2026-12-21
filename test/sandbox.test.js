@@ -12,7 +12,9 @@ import { safe, session, runTool, resolveSandbox, sandbox } from '../src/tools.js
  * that word true rather than aspirational — one per escape that used to work.
  */
 
-const tmp = () => realpathSync(mkdtempSync(join(tmpdir(), 'kronk-sbx-')));
+/** These build bwrap/seatbelt argv from POSIX path fixtures; neither backend exists on Windows. */
+const POSIX_ONLY = process.platform === 'win32' && 'POSIX path fixtures for the bwrap/seatbelt builders, which do not exist on Windows';
+const tmp = () => realpathSync.native(mkdtempSync(join(tmpdir(), 'kronk-sbx-')));
 
 /** Point the tool layer at a throwaway root, and put it back afterwards. */
 function withRoot(dir, fn) {
@@ -26,7 +28,10 @@ function withRoot(dir, fn) {
 
 test('a symlink inside the root cannot be used to read outside it', () => {
   const root = tmp();
-  symlinkSync('/etc/hosts', join(root, 'escape'));
+  // Any file outside the root will do; /etc/hosts does not exist on Windows.
+  const target = join(tmp(), 'hosts');
+  writeFileSync(target, '127.0.0.1 localhost\n');
+  symlinkSync(target, join(root, 'escape'));
   withRoot(root, () => {
     assert.throws(() => safe('escape'), /refusing to touch path outside/);
   });
@@ -67,7 +72,7 @@ test('search still works inside the root', async () => {
 
 // ── profile construction ──────────────────────────────────────────────────────
 
-test('the seatbelt profile denies writes but hands the project back', () => {
+test('the seatbelt profile denies writes but hands the project back', { skip: POSIX_ONLY }, () => {
   const p = seatbeltProfile({ root: '/proj', home: '/Users/x', tmp: '/tmp/t' });
   assert.match(p, /\(deny file-write\*\)/);
   assert.match(p, /\(allow file-write\*[^\n]*\(subpath "\/proj"\)/);
@@ -90,12 +95,12 @@ test('bwrap denies by default rather than subtracting from a writable root', () 
   assert.match(a, /--proc \/proc/);
 });
 
-test('bwrap keeps TMPDIR writable when it is not /tmp', () => {
+test('bwrap keeps TMPDIR writable when it is not /tmp', { skip: POSIX_ONLY }, () => {
   const a = bwrapArgs({ root: '/p', home: '/h', cwd: '/p', tmp: '/tmp' }).join(' ');
   assert.match(a, /--bind \/tmp \/tmp/);
 });
 
-test('a logged-in CLI can still read its own session token', () => {
+test('a logged-in CLI can still read its own session token', { skip: POSIX_ONLY }, () => {
   // The deny-list used to cover ~/.kube, ~/.aws and ~/.config/gh, which broke
   // kubectl and gh outright while missing argocd. Only pivot-grade material is
   // denied by default now.
@@ -121,7 +126,7 @@ test('KRONK_SANDBOX_DENY hides more, KRONK_SANDBOX_ALLOW lifts a default denial'
     'ALLOW should also make it writable');
 });
 
-test('extraPaths accepts colon or comma lists and expands ~', () => {
+test('extraPaths accepts colon or comma lists and expands ~', { skip: POSIX_ONLY }, () => {
   assert.deepEqual(extraPaths('~/.kube:/etc/x', '/h'), ['/h/.kube', '/etc/x']);
   assert.deepEqual(extraPaths('a,,b', '/h'), ['a', 'b']);
   assert.deepEqual(extraPaths(undefined, '/h'), []);
@@ -161,8 +166,8 @@ test('bash cannot write outside the root', why, async () => {
   // The root goes under $HOME, not TMPDIR: /tmp is deliberately writable so
   // builds can use it, so a root inside /tmp makes "just outside the root" a
   // permitted location and the test proves nothing.
-  const root = realpathSync(mkdtempSync(join(homedir(), '.kronk-root-')));
-  const sibling = realpathSync(mkdtempSync(join(homedir(), '.kronk-outside-')));
+  const root = realpathSync.native(mkdtempSync(join(homedir(), '.kronk-root-')));
+  const sibling = realpathSync.native(mkdtempSync(join(homedir(), '.kronk-outside-')));
 
   // An earlier version only tried $HOME. On Linux $HOME was the one place that
   // happened to be protected, while /etc, /opt and /usr/local stayed writable —
@@ -216,8 +221,10 @@ test('bash can still do ordinary work inside the root', why, async () => {
 });
 
 test('onPath finds a binary that exists and not one that does not', () => {
-  assert.equal(onPath('sh', { env: { PATH: '/bin:/usr/bin' } }), true);
-  assert.equal(onPath('definitely-not-a-real-binary', { env: { PATH: '/bin:/usr/bin' } }), false);
+  // Windows splits PATH on ';', so give it one directory that really holds an `sh`.
+  const PATH = process.platform === 'win32' ? (() => { const d = tmp(); writeFileSync(join(d, 'sh'), ''); return d; })() : '/bin:/usr/bin';
+  assert.equal(onPath('sh', { env: { PATH } }), true);
+  assert.equal(onPath('definitely-not-a-real-binary', { env: { PATH } }), false);
 });
 
 // ---------------------------------------------------------------------------
@@ -230,7 +237,7 @@ test('onPath finds a binary that exists and not one that does not', () => {
 const readDenyLine = (p) => p.split('\n').find((l) => l.startsWith('(deny file-read*'));
 const writeAllowLine = (p) => p.split('\n').find((l) => l.startsWith('(allow file-write*'));
 
-test('a readable path is lifted out of the read denial', () => {
+test('a readable path is lifted out of the read denial', { skip: POSIX_ONLY }, () => {
   const p = seatbeltProfile({ root: '/proj', home: '/h', tmp: '/t', readable: ['/h/Library/Keychains'] });
   assert.ok(!readDenyLine(p).includes('/h/Library/Keychains'), 'the denial must be lifted');
   // Everything else on the default list stays denied — a grant is one path.
@@ -276,7 +283,7 @@ test('a readable path that does not exist adds nothing and does not throw', () =
   assert.ok(!args.includes(missing), 'nothing to hide and nothing to bind');
 });
 
-test('sandboxArgv forwards readable, and behaves as before when it is omitted', () => {
+test('sandboxArgv forwards readable, and behaves as before when it is omitted', { skip: POSIX_ONLY }, () => {
   const env = {};
   const [, withGrant] = sandboxArgv('true', {
     backend: 'seatbelt', root: '/proj', home: '/h', cwd: '/proj', tmp: '/t', env,

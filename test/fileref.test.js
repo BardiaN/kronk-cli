@@ -80,7 +80,7 @@ test('an unterminated quote falls back to unquoted words', async () => {
 });
 
 function inTemp(fn) {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'fileref-')));
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'fileref-')));
   const saved = { ...session };
   session.root = dir;
   session.cwd = dir;

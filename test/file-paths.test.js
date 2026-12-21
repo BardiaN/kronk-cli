@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 /**
  * `new URL(x, import.meta.url).pathname` is not a file path: it keeps
@@ -20,8 +21,10 @@ test('no source file turns an import.meta.url URL into a path with .pathname', (
 });
 
 test('fileURLToPath decodes what .pathname leaves escaped', () => {
-  const url = new URL('file:///opt/My%20Tools/kronk-cli/src/index.js');
-  assert.equal(url.pathname, '/opt/My%20Tools/kronk-cli/src/index.js');
-  // Separators differ on Windows; the decoding is what matters.
-  assert.match(fileURLToPath(url), /My Tools[\\/]kronk-cli/);
+  // An absolute path on this platform (a drive letter on Windows), so the URL
+  // round-trips there too.
+  const real = join(resolve('/'), 'My Tools', 'kronk-cli', 'src', 'index.js');
+  const url = pathToFileURL(real);
+  assert.match(url.pathname, /My%20Tools/);
+  assert.equal(fileURLToPath(url), real);
 });

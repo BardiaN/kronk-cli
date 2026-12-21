@@ -140,7 +140,14 @@ test('/context lists what was opened up', () => {
 
 // ── the tool layer, on a real filesystem ──────────────────────────────────────
 
-const dir = () => realpathSync(mkdtempSync(join(tmpdir(), 'kronk-ra-')));
+/** Point both HOME and USERPROFILE (what os.homedir() reads on Windows) at `dir`; returns the undo. */
+function setHome(dir) {
+  const prev = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+  process.env.HOME = process.env.USERPROFILE = dir;
+  return () => { for (const [k, v] of Object.entries(prev)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } };
+}
+
+const dir = () => realpathSync.native(mkdtempSync(join(tmpdir(), 'kronk-ra-')));
 
 /** A launch root, a sibling folder with a file in it, and a clean session. */
 async function world(fn) {
@@ -214,17 +221,15 @@ test('a file the user attached with /file is readable, and nothing next to it', 
 }));
 
 test('a leading ~/ means the home folder for a read', () => world(async ({ parent }) => {
-  const home = process.env.HOME;
-  process.env.HOME = parent;
+  const restoreHome = setHome(parent);
   try {
-    assert.match(await runTool('read_file', { path: '~/Downloads/meter.txt' }), /^error: .*Downloads\/meter\.txt is outside/);
+    assert.match(await runTool('read_file', { path: '~/Downloads/meter.txt' }), /^error: .*Downloads[\\/]meter\.txt is outside/);
     assert.equal(readCheck('~/Downloads/meter.txt', { interactive: true }).action, 'ask');
-  } finally { process.env.HOME = home; }
+  } finally { restoreHome(); }
 }));
 
 test('a credential store stays refused whatever was granted, and reads still cannot write', () => world(async ({ parent }) => {
-  const home = process.env.HOME;
-  process.env.HOME = parent;
+  const restoreHome = setHome(parent);
   try {
     mkdirSync(join(parent, '.ssh'));
     writeFileSync(join(parent, '.ssh', 'id_test'), 'PRIVATE KEY');
@@ -245,10 +250,10 @@ test('a credential store stays refused whatever was granted, and reads still can
     assert.match(w, /refusing to touch path outside/);
     const e = await runTool('edit_file', { path: join(parent, 'Downloads', 'meter.txt'), old_string: 'index', new_string: 'x' });
     assert.match(e, /refusing to touch path outside/);
-  } finally { process.env.HOME = home; }
+  } finally { restoreHome(); }
 }));
 
-test('a FIFO or device outside the root is not read', () => world(async () => {
+test('a FIFO or device outside the root is not read', { skip: process.platform === 'win32' && 'there is no /dev/null or other POSIX device file on Windows' }, () => world(async () => {
   const p = '/dev/null';
   const r = await runTool('read_file', { path: p }, { allowRead: new Set([p]) });
   assert.match(r, /is not a regular file/);
@@ -366,15 +371,14 @@ test('a sub-agent\'s read goes to the same question, through the caller\'s shiel
 
 // ── review fixes ──────────────────────────────────────────────────────────────
 
-test('a credential store is matched without regard to case where the filesystem does the same', () => {
+test('a credential store is matched without regard to case where the filesystem does the same', { skip: process.platform === 'win32' && 'POSIX path fixtures; and Windows is case-insensitive, so the exact-match default asserted here does not hold' }, () => {
   assert.equal(secretHit('/home/u/.SSH/id_rsa', 'read_file', ['/home/u/.ssh']), null, 'exact match by default');
   assert.equal(secretHit('/home/u/.SSH/id_rsa', 'read_file', ['/home/u/.ssh'], true), '/home/u/.ssh');
   assert.equal(decideRead({ ...base, abs: '/home/u/.NPMRC', ci: true, interactive: true }).reason, 'secret');
 });
 
 test('~/.SSH/id_rsa, .NPMRC and .NETRC are refused on a case-insensitive disk, whatever was granted', () => world(async ({ parent }) => {
-  const home = process.env.HOME;
-  process.env.HOME = parent;
+  const restoreHome = setHome(parent);
   try {
     mkdirSync(join(parent, '.ssh'));
     writeFileSync(join(parent, '.ssh', 'id_rsa'), 'PRIVATE KEY');
@@ -386,12 +390,11 @@ test('~/.SSH/id_rsa, .NPMRC and .NETRC are refused on a case-insensitive disk, w
       assert.match(r, /credential store/, p);
     }
     assert.equal(readCheck(join(parent, '.SSH', 'id_rsa'), { interactive: true }).reason, 'secret');
-  } finally { process.env.HOME = home; }
+  } finally { restoreHome(); }
 }));
 
 test('launched in the home folder, the credential stores are not "inside": refused, while project files read', () => world(async ({ parent }) => {
-  const home = process.env.HOME;
-  process.env.HOME = parent;
+  const restoreHome = setHome(parent);
   const saved = { root: session.root, cwd: session.cwd };
   session.root = parent;
   session.cwd = parent;
@@ -408,7 +411,7 @@ test('launched in the home folder, the credential stores are not "inside": refus
     const found = await runTool('search', { pattern: 'KEY', path: '.' });
     assert.match(found, /notes\.txt/);
     assert.doesNotMatch(found, /PRIVATE|id_rsa/, found);
-  } finally { process.env.HOME = home; Object.assign(session, saved); }
+  } finally { restoreHome(); Object.assign(session, saved); }
 }));
 
 test('the home folder, and anything above it, is never offered as a folder grant', () => {
@@ -424,8 +427,7 @@ test('the home folder, and anything above it, is never offered as a folder grant
 });
 
 test('readCheck offers no folder for the home folder, and says it is wide', () => world(async ({ parent }) => {
-  const home = process.env.HOME;
-  process.env.HOME = parent;
+  const restoreHome = setHome(parent);
   try {
     writeFileSync(join(parent, 'a.png'), 'x');
     const v = readCheck(join(parent, 'a.png'), { interactive: true });
@@ -435,7 +437,7 @@ test('readCheck offers no folder for the home folder, and says it is wide', () =
     const w = readCheck(join(parent, 'Downloads', 'meter.txt'), { interactive: true });
     assert.equal(w.folder, join(parent, 'Downloads'));
     assert.equal(w.wide, false);
-  } finally { process.env.HOME = home; }
+  } finally { restoreHome(); }
 }));
 
 test('search treats a pattern that starts with a dash as a pattern, not as an option', () => world(async ({ root }) => {

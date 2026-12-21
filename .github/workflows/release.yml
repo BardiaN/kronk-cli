@@ -90,8 +90,26 @@ jobs:
         env:
           KRONK_SANDBOX_REQUIRED: "1"
 
+  windows:
+    needs: gate
+    if: needs.gate.outputs.release == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: npm }
+      # The `bash` tool needs a bash on PATH; Git for Windows ships one.
+      - name: Git Bash on PATH
+        shell: bash
+        run: |
+          echo 'C:\Program Files\Git\bin' >> "$GITHUB_PATH"
+          echo 'C:\Program Files\Git\usr\bin' >> "$GITHUB_PATH"
+      - run: npm ci
+      - run: npm test
+
   tag:
-    needs: [gate, verify, macos]
+    needs: [gate, verify, macos, windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write        # create the tag this release is named for

@@ -8,9 +8,10 @@ import { promisify } from 'node:util';
 import { config, DEFAULT_MODEL } from '../src/config.js';
 import { pickDefault, ensureLoaded } from '../src/boot.js';
 import { startStub } from './fixtures/kronk-stub.js';
+import { fileURLToPath } from 'node:url';
 
 const run = promisify(execFile);
-const CLI = new URL('../src/index.js', import.meta.url).pathname;
+const CLI = fileURLToPath(new URL('../src/index.js', import.meta.url));
 const OTHER = 'stub/Other-Q4/AGENT';
 
 /** Point the module-level config at a stub for one test, then put it back. */
@@ -106,7 +107,7 @@ async function cli(stub, args, { env: extra = {}, rc = null } = {}) {
   if (rc) writeFileSync(join(home, '.kronk-cli.json'), JSON.stringify(rc));
   // Inherited settings are cleared first, then `extra` applied, so a test can
   // set one of them without the developer's own environment overriding it.
-  const env = { ...process.env, KRONK_URL: stub.url, HOME: home, NO_COLOR: '1' };
+  const env = { ...process.env, KRONK_URL: stub.url, HOME: home, USERPROFILE: home, NO_COLOR: '1' };
   delete env.KRONK_MODEL;
   delete env.KRONK_WARM;
   delete env.KRONK_NO_THINK;
@@ -242,7 +243,7 @@ test('a failed template lookup is inert: the session runs, the field is not gues
  */
 function interactive(stub, args = [], { env: extra = {} } = {}) {
   const home = mkdtempSync(join(tmpdir(), 'kronk-home-'));
-  const env = { ...process.env, KRONK_URL: stub.url, HOME: home, NO_COLOR: '1' };
+  const env = { ...process.env, KRONK_URL: stub.url, HOME: home, USERPROFILE: home, NO_COLOR: '1' };
   delete env.KRONK_MODEL;
   delete env.KRONK_WARM;
   delete env.KRONK_NO_THINK;

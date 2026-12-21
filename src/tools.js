@@ -1,7 +1,7 @@
 import { readFile, writeFile, readdir, stat, open } from 'node:fs/promises';
 import { execFile, spawn, spawnSync } from 'node:child_process';
 import { promisify } from 'node:util';
-import { resolve, relative, dirname, basename, isAbsolute, join } from 'node:path';
+import { resolve, relative, dirname, basename, isAbsolute, join, sep } from 'node:path';
 import {
   realpathSync, mkdirSync, existsSync, readFileSync, writeFileSync, statSync, constants,
 } from 'node:fs';
@@ -141,7 +141,7 @@ export function rememberGrants(paths, { persist = false, home = homedir() } = {}
   }
   if (!persist || !paths.length) return null;
 
-  const tilde = (p) => (p.startsWith(`${home}/`) ? `~/${p.slice(home.length + 1)}` : p);
+  const tilde = (p) => (p.startsWith(home + sep) ? `~/${p.slice(home.length + 1).split(sep).join('/')}` : p);
   let current = {};
   try { current = JSON.parse(readFileSync(config.rcPath, 'utf8')); }
   catch (e) {
@@ -546,7 +546,7 @@ export function credentialHint(cmd, opts = {}) {
   const denied = ungranted(cmd, opts);
   if (!denied.length) return null;
   const home = opts.home ?? homedir();
-  const tilde = (p) => (p.startsWith(`${home}/`) ? `~/${p.slice(home.length + 1)}` : p);
+  const tilde = (p) => (p.startsWith(home + sep) ? `~/${p.slice(home.length + 1).split(sep).join('/')}` : p);
   const match = credentialMatches(cmd, home).find((m) => m.paths.some((p) => denied.includes(p)));
   return `note: the sandbox denies reads of ${denied.map(tilde).join(', ')}, which `
     + `${match?.bin ?? 'this command'} uses. Re-run and allow it if this failed on credentials.`;
@@ -819,7 +819,7 @@ export function runBash(cmd, { onProgress: progress, timeoutMs = TOOL_TIMEOUT, s
     // that most need reporting. The trap fires whatever route the shell takes
     // out, and bash exits with the status in effect when it ran — so, unlike an
     // appended `printf`, it cannot make a failure look successful.
-    const script = `__kronk_mark() { printf '\\n${MARK}%s' "$(pwd)"; }\ntrap __kronk_mark EXIT\n${cmd}`;
+    const script = `__kronk_mark() { printf '\\n${MARK}%s' "$(pwd -W 2>/dev/null || pwd)"; }\ntrap __kronk_mark EXIT\n${cmd}`;
 
     const backend = resolveSandbox();
     if (backend === 'none' && (process.env.KRONK_SANDBOX ?? 'auto') === 'strict') {

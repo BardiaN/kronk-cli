@@ -6,13 +6,14 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
 import {
   buildFillerPrompt, buildReport, renderTable, parseKronkVersion, parseLlamaCppVersion,
 } from '../scripts/bench.mjs';
 
 const run = promisify(execFile);
-const BENCH = new URL('../scripts/bench.mjs', import.meta.url).pathname;
-const SRC = new URL('../scripts/bench.mjs', import.meta.url).pathname;
+const BENCH = fileURLToPath(new URL('../scripts/bench.mjs', import.meta.url));
+const SRC = fileURLToPath(new URL('../scripts/bench.mjs', import.meta.url));
 const MODEL = 'stub/Bench-Model/AGENT';
 
 // ---- the arithmetic and formatting: the actual testable surface --------
@@ -199,11 +200,13 @@ function startStub({ resident = [], admitOnFirstRequest = false } = {}) {
 
 /** Run the real script against a stub, with a throwaway HOME so ~/.kronk-cli.json cannot interfere. */
 async function bench(stubUrl, args) {
+  const home = mkdtempSync(join(tmpdir(), 'bench-home-'));
   const env = {
     ...process.env,
     KRONK_URL: stubUrl,
     KRONK_MODEL: MODEL,
-    HOME: mkdtempSync(join(tmpdir(), 'bench-home-')),
+    HOME: home,
+    USERPROFILE: home,
     NO_COLOR: '1',
   };
   return run(process.execPath, [BENCH, ...args], { env, timeout: 30_000 });

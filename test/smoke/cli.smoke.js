@@ -5,6 +5,7 @@ import {
 } from 'node:fs';
 import { tmpdir, homedir } from 'node:os';
 import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   setup, run, repl, replDriven, screenshotDir,
 } from './harness.js';
@@ -70,7 +71,7 @@ function readyWithLight(t) {
   return true;
 }
 
-const REPO = new URL('../../', import.meta.url).pathname;
+const REPO = fileURLToPath(new URL('../../', import.meta.url));
 const pkgVersion = () => JSON.parse(readFileSync(join(REPO, 'package.json'), 'utf8')).version;
 const temp = (prefix) => mkdtempSync(join(tmpdir(), prefix));
 

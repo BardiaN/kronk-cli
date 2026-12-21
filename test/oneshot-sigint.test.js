@@ -5,6 +5,9 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startStub } from './fixtures/kronk-stub.js';
+import { fileURLToPath } from 'node:url';
+
+const WIN = process.platform === 'win32' && 'Windows has no SIGINT delivery to a child: kill() terminates it outright';
 
 /**
  * A one-shot run that Ctrl-C stopped must say so in its exit status (130), and
@@ -12,14 +15,14 @@ import { startStub } from './fixtures/kronk-stub.js';
  * still exits 0. Real CLI, real SIGINT, stubbed Kronk.
  */
 
-const CLI = new URL('../src/index.js', import.meta.url).pathname;
+const CLI = fileURLToPath(new URL('../src/index.js', import.meta.url));
 
 function setup(stubUrl, hookCmd) {
   const dir = mkdtempSync(join(tmpdir(), 'kronk-sigint-'));
   const cfg = join(dir, 'rc.json');
   writeFileSync(cfg, JSON.stringify(hookCmd ? { hooks: { interrupt: [{ command: hookCmd, timeout: 10 }] } } : {}));
   const env = {
-    ...process.env, KRONK_URL: stubUrl, KRONK_CONFIG: cfg, HOME: dir, NO_COLOR: '1', KRONK_MODEL: 'stub/small',
+    ...process.env, KRONK_URL: stubUrl, KRONK_CONFIG: cfg, HOME: dir, USERPROFILE: dir, NO_COLOR: '1', KRONK_MODEL: 'stub/small',
   };
   for (const k of ['KRONK_WARM', 'KRONK_NO_THINK', 'KRONK_PRESERVE_THINKING']) delete env[k];
   return { dir, env };
@@ -38,7 +41,7 @@ function run(env, args, { onStart } = {}) {
   return done;
 }
 
-test('SIGINT mid-stream exits 130, after the interrupt hook has finished', async (t) => {
+test('SIGINT mid-stream exits 130, after the interrupt hook has finished', { skip: WIN }, async (t) => {
   let arrived;
   const inFlight = new Promise((res) => { arrived = res; });
   const stub = await startStub({ ids: ['stub/small'], delayMs: 20_000, onChat: () => arrived() });
@@ -56,7 +59,7 @@ test('SIGINT mid-stream exits 130, after the interrupt hook has finished', async
   assert.equal(readFileSync(marker, 'utf8').trim(), 'done');
 });
 
-test('a one-shot run that completes normally still exits 0', async (t) => {
+test('a one-shot run that completes normally still exits 0', { skip: WIN }, async (t) => {
   const stub = await startStub({ ids: ['stub/small'] });
   t.after(() => stub.close());
   const { env } = setup(stub.url);
@@ -64,7 +67,7 @@ test('a one-shot run that completes normally still exits 0', async (t) => {
   assert.equal(r.code, 0, r.stderr);
 });
 
-test('a second SIGINT while the hook is still running stops at once with 130', async (t) => {
+test('a second SIGINT while the hook is still running stops at once with 130', { skip: WIN }, async (t) => {
   let arrived;
   const inFlight = new Promise((res) => { arrived = res; });
   const stub = await startStub({ ids: ['stub/small'], delayMs: 20_000, onChat: () => arrived() });

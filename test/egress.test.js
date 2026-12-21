@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 /**
  * Guards the claim the README makes: this tool talks to your Kronk server and
@@ -10,7 +11,7 @@ import { join } from 'node:path';
  * — which is exactly the change that would otherwise slip through review.
  */
 
-const SRC = new URL('../src/', import.meta.url).pathname;
+const SRC = fileURLToPath(new URL('../src/', import.meta.url));
 const files = readdirSync(SRC).filter((f) => f.endsWith('.js'));
 const sources = files.map((f) => ({ name: f, body: readFileSync(join(SRC, f), 'utf8') }));
 

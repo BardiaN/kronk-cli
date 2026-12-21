@@ -25,7 +25,7 @@ test('imageMessage: null without images, otherwise one user message with a capti
 });
 
 function inTemp(fn) {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'rfi-')));
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'rfi-')));
   const saved = { ...session };
   session.root = dir;
   session.cwd = dir;

@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadPresets } from '../src/presets.js';
 
 const config = fileURLToPath(new URL('../src/config.js', import.meta.url));
@@ -15,7 +15,7 @@ function warningsFor(content, name = 'rc.json') {
   const rc = join(dir, name);
   if (content !== null) writeFileSync(rc, content);
   const r = spawnSync(process.execPath, ['--input-type=module', '-e',
-    `import { warnConfigProblems } from ${JSON.stringify(config)}; warnConfigProblems();`],
+    `import { warnConfigProblems } from ${JSON.stringify(pathToFileURL(config).href)}; warnConfigProblems();`],
   { env: { ...process.env, KRONK_CONFIG: rc }, encoding: 'utf8' });
   return r.stderr;
 }

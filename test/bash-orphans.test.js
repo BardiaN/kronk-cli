@@ -32,7 +32,9 @@ async function endWith(how, tag) {
 }
 
 for (const [how, tag] of [['SIGTERM', '32.1'], ['SIGHUP', '32.2'], ['exit', '32.3']]) {
-  test(`${how} leaves no foreground command behind`, async () => {
+  test(`${how} leaves no foreground command behind`, {
+    skip: process.platform === 'win32' && 'relies on POSIX signals, process groups and pgrep, which Windows lacks',
+  }, async () => {
     assert.equal(await endWith(how, tag), false);
   });
 }

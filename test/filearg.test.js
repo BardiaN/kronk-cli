@@ -11,7 +11,7 @@ import { session } from '../src/tools.js';
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
 
 function tree() {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'kronk-filearg-')));
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'kronk-filearg-')));
   session.root = dir;
   session.cwd = dir;
   return dir;
@@ -28,7 +28,7 @@ test('unquote strips one matching pair and nothing else', () => {
 
 test('expandHome handles ~ and ~/ only', () => {
   assert.equal(expandHome('~', '/h'), '/h');
-  assert.equal(expandHome('~/Desktop/a', '/h'), '/h/Desktop/a');
+  assert.equal(expandHome('~/Desktop/a', '/h'), join('/h', 'Desktop/a'));
   assert.equal(expandHome('~bob/a', '/h'), '~bob/a');
   assert.equal(expandHome('a~/b', '/h'), 'a~/b');
 });
@@ -91,7 +91,7 @@ test('resolveFileArg: not found names the path, the launch folder and a near mat
   await assert.rejects(resolveFileArg('"Screenshot 2"'), (e) => {
     assert.ok(e.message.includes(`not found: ${join(dir, 'Screenshot 2')}`), e.message);
     assert.ok(e.message.includes(`relative paths resolve against ${dir}`), e.message);
-    assert.ok(e.message.includes('Did you mean Desktop/Screenshot 2.png?'), e.message);
+    assert.ok(e.message.includes(`Did you mean ${join('Desktop', 'Screenshot 2.png')}?`), e.message);
     return true;
   });
 });
@@ -105,7 +105,7 @@ test('resolveFileArg: the suggestion is never attached on its own', async () => 
 
 test('resolveFileArg: ~ expands, and a path outside the launch folder is the user\'s to attach', async () => {
   const dir = tree();
-  const home = realpathSync(mkdtempSync(join(tmpdir(), 'kronk-home-')));
+  const home = realpathSync.native(mkdtempSync(join(tmpdir(), 'kronk-home-')));
   writeFileSync(join(home, 'out.png'), PNG);
   // Typing the path is the consent; the launch folder only limits the model.
   assert.equal((await resolveFileArg('~/out.png', { home })).path, join(home, 'out.png'));

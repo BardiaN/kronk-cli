@@ -6,14 +6,17 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
 import { DEFAULT_MODEL } from '../src/config.js';
 
 const run = promisify(execFile);
-const CLI = new URL('../src/index.js', import.meta.url).pathname;
+const CLI = fileURLToPath(new URL('../src/index.js', import.meta.url));
 
 const BASE = 'unsloth/Qwen3.6-35B-A3B-UD-Q4_K_M';
 /** Nothing listens here. */
 const NO_SERVER = 'http://127.0.0.1:9/v1';
+/** The kronk stub is a POSIX shell script; Windows spawns only .exe by bare name, so it cannot be put on PATH. */
+const NO_STUB = process.platform === 'win32' && 'the kronk stub is a POSIX shell script, which Windows cannot spawn by bare name';
 
 /** The block setup writes for the default model, as it must appear on disk. */
 const ENTRY = [
@@ -84,6 +87,7 @@ function world({ yaml, downloaded = 'true', kronk = true, models = true } = {}) 
     env: {
       PATH: bin,
       HOME: home,
+      USERPROFILE: home,
       NO_COLOR: '1',
       KRONK_MODEL_CONFIG: cfg,
       KRONK_STUB_LOG: log,
@@ -128,7 +132,7 @@ test('setup with no server exits non-zero on the shared "Cannot reach" copy', as
 
 // ---- 2. nothing to do ----------------------------------------------------
 
-test('an already-downloaded model with its profile in place changes nothing', async () => {
+test('an already-downloaded model with its profile in place changes nothing', { skip: NO_STUB }, async () => {
   const yaml = `version: 1\n\nmodels:\n${ENTRY.join('\n')}\n`;
   const w = world({ yaml });
   const r = await setup(['-y'], w);
@@ -172,7 +176,7 @@ ${ENTRY.join('\n')}
 trailing: true
 `;
 
-test('the entry is inserted under the one models: key and nothing else moves', async () => {
+test('the entry is inserted under the one models: key and nothing else moves', { skip: NO_STUB }, async () => {
   const w = world({ yaml: ORIGINAL, downloaded: 'false' });
   const r = await setup(['-y'], w);
 
@@ -190,7 +194,7 @@ test('the entry is inserted under the one models: key and nothing else moves', a
   assert.match(r.stdout, /server is back/);
 });
 
-test('an existing backup is never overwritten', async () => {
+test('an existing backup is never overwritten', { skip: NO_STUB }, async () => {
   const w = world({ yaml: ORIGINAL });
   writeFileSync(`${w.cfg}.bak`, 'an older backup someone still wants\n');
   const r = await setup(['-y'], w);
@@ -203,7 +207,7 @@ test('an existing backup is never overwritten', async () => {
 
 // ---- 4. no file ----------------------------------------------------------
 
-test('a missing model_config.yaml is created with version, models and the entry', async () => {
+test('a missing model_config.yaml is created with version, models and the entry', { skip: NO_STUB }, async () => {
   const w = world();
   const r = await setup(['-y'], w);
 
@@ -212,7 +216,7 @@ test('a missing model_config.yaml is created with version, models and the entry'
   assert.deepEqual(w.backups(), [], 'there was nothing to back up');
 });
 
-test('a missing ~/.kronk/models directory stops setup instead of creating one', async () => {
+test('a missing ~/.kronk/models directory stops setup instead of creating one', { skip: NO_STUB }, async () => {
   const w = world({ models: false });
   const r = await setup(['-y'], w);
 
@@ -223,7 +227,7 @@ test('a missing ~/.kronk/models directory stops setup instead of creating one', 
 
 // ---- 5. no models: key ---------------------------------------------------
 
-test('a file with no models: key gets the key and the entry appended', async () => {
+test('a file with no models: key gets the key and the entry appended', { skip: NO_STUB }, async () => {
   const w = world({ yaml: 'version: 1\nkms: {}\n' });
   const r = await setup(['-y'], w);
 
@@ -234,7 +238,7 @@ test('a file with no models: key gets the key and the entry appended', async () 
 
 // ---- 6. two models: keys -------------------------------------------------
 
-test('two top-level models: keys are refused, and the file is left alone', async () => {
+test('two top-level models: keys are refused, and the file is left alone', { skip: NO_STUB }, async () => {
   const yaml = `version: 1
 models:
   a/b:
@@ -279,7 +283,7 @@ test('--dry-run writes nothing, spawns nothing, and exits 0', async () => {
 
 // ---- declining ------------------------------------------------------------
 
-test('declining the pull is not an error — it prints the command and exits 0', async () => {
+test('declining the pull is not an error — it prints the command and exits 0', { skip: NO_STUB }, async () => {
   const w = world({ yaml: ORIGINAL, downloaded: 'false' });
   const r = await setup([], w, 'n\n');
 
@@ -289,7 +293,7 @@ test('declining the pull is not an error — it prints the command and exits 0',
   assert.match(r.stdout, new RegExp(`kronk model pull ${BASE}`));
 });
 
-test('the file write is a confirmation of its own, and declining it writes nothing', async () => {
+test('the file write is a confirmation of its own, and declining it writes nothing', { skip: NO_STUB }, async () => {
   const w = world({ yaml: ORIGINAL });
   const r = await setup([], w, 'n\n');
 
@@ -300,7 +304,7 @@ test('the file write is a confirmation of its own, and declining it writes nothi
   assert.ok(!w.spawned().includes('server stop'), 'and certainly no restart');
 });
 
-test('an input that has already ended declines instead of hanging or exiting quietly', async () => {
+test('an input that has already ended declines instead of hanging or exiting quietly', { skip: NO_STUB }, async () => {
   const w = world({ yaml: ORIGINAL });
   // Two questions, no stdin at all: the write, then — had it got that far — the
   // restart. Nothing may be written, and the walk must say why it stopped.
@@ -314,7 +318,7 @@ test('an input that has already ended declines instead of hanging or exiting qui
 
 // ---- 8. idempotence ------------------------------------------------------
 
-test('a second run in a row changes nothing and exits 0', async () => {
+test('a second run in a row changes nothing and exits 0', { skip: NO_STUB }, async () => {
   const w = world({ yaml: ORIGINAL });
   const first = await setup(['-y'], w);
   assert.equal(first.code, 0, first.stderr);
@@ -329,7 +333,7 @@ test('a second run in a row changes nothing and exits 0', async () => {
 
 // ---- 9. --model ----------------------------------------------------------
 
-test('--model writes the overridden id and pulls its base', async () => {
+test('--model writes the overridden id and pulls its base', { skip: NO_STUB }, async () => {
   const w = world({ yaml: ORIGINAL, downloaded: 'false' });
   const r = await setup(['-y', '--model', 'unsloth/Qwen3-0.6B-Q8_0/AGENT'], w);
 
@@ -340,7 +344,7 @@ test('--model writes the overridden id and pulls its base', async () => {
     'the profile suffix is stripped for the catalog id');
 });
 
-test('--context overrides the window that is written', async () => {
+test('--context overrides the window that is written', { skip: NO_STUB }, async () => {
   const w = world();
   const r = await setup(['-y', '--context', '65536'], w);
 
@@ -364,7 +368,7 @@ test('a missing kronk binary is explained, not thrown, and nothing is written', 
 
 // ---- 11. models: with no children ----------------------------------------
 
-test('a childless models: key adopts the entry as its first child', async () => {
+test('a childless models: key adopts the entry as its first child', { skip: NO_STUB }, async () => {
   const w = world({ yaml: 'version: 1\n\nmodels:\n' });
   const r = await setup(['-y'], w);
 
@@ -375,7 +379,7 @@ test('a childless models: key adopts the entry as its first child', async () => 
 
 // ---- line endings --------------------------------------------------------
 
-test('a CRLF file keeps CRLF, on the old lines and the new ones alike', async () => {
+test('a CRLF file keeps CRLF, on the old lines and the new ones alike', { skip: NO_STUB }, async () => {
   const crlf = 'version: 1\r\n\r\nmodels:\r\n  a/b:\r\n    context-window: 4096\r\n';
   const w = world({ yaml: crlf });
   const r = await setup(['-y'], w);
@@ -415,7 +419,7 @@ test('setupTarget: a bare id gets /AGENT, a fragment resolves like -m, a profile
   assert.match(setupTarget('Qwen9', served).error, /full catalog id/);
 });
 
-test('--model with a bare id writes an /AGENT profile, not settings on the model itself', async () => {
+test('--model with a bare id writes an /AGENT profile, not settings on the model itself', { skip: NO_STUB }, async () => {
   const w = world({ yaml: ORIGINAL, downloaded: 'false' });
   const r = await setup(['-y', '--model', 'unsloth/Qwen3-0.6B-Q8_0'], w);
   assert.equal(r.code, 0, r.stderr);
@@ -424,7 +428,7 @@ test('--model with a bare id writes an /AGENT profile, not settings on the model
   assert.match(r.stdout, /added \/AGENT/);
 });
 
-test('--model with a fragment of a served id resolves it; one matching nothing is refused', async () => {
+test('--model with a fragment of a served id resolves it; one matching nothing is refused', { skip: NO_STUB }, async () => {
   const w = world({ yaml: ORIGINAL });
   const r = await setup(['-y', '--model', 'Qwen3.6'], w);
   assert.equal(r.code, 0, r.stderr);
@@ -459,7 +463,7 @@ test('readPid reads Kronk\'s pid file under KRONK_BASE_PATH, else ~/.kronk, and 
   assert.equal(readPid(join(dir, 'missing.pid')), null);
 });
 
-test('the restart starts the new server only after the old process has exited', async () => {
+test('the restart starts the new server only after the old process has exited', { skip: NO_STUB }, async () => {
   // The old "server": a real process that takes a while to exit once told to,
   // the way Kronk holds its database lock while it shuts down.
   const w = world({ yaml: ORIGINAL });

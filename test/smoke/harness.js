@@ -9,6 +9,7 @@ import { listModels, listModelDetails, warm } from '../../src/client.js';
 import { chatModels } from '../../src/boot.js';
 import { resolveModel } from '../../src/resolve.js';
 import { findOnPath, runKronk } from '../../src/setup.js';
+import { fileURLToPath } from 'node:url';
 
 /**
  * Everything cli.smoke.js needs that is not itself a check: finding a real
@@ -27,9 +28,9 @@ import { findOnPath, runKronk } from '../../src/setup.js';
  * lets this whole suite sit in git.
  */
 
-const CLI = new URL('../../src/index.js', import.meta.url).pathname;
-const REPO = new URL('../../', import.meta.url).pathname;
-const LOCAL_CONFIG = new URL('./smoke.local.json', import.meta.url).pathname;
+const CLI = fileURLToPath(new URL('../../src/index.js', import.meta.url));
+const REPO = fileURLToPath(new URL('../../', import.meta.url));
+const LOCAL_CONFIG = fileURLToPath(new URL('./smoke.local.json', import.meta.url));
 
 // ---- output -----------------------------------------------------------
 

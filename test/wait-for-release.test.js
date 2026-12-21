@@ -5,11 +5,12 @@ import { promisify } from 'node:util';
 import { mkdtempSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const run = promisify(execFile);
 
-const SCRIPT = new URL('../.github/scripts/wait-for-release.sh', import.meta.url).pathname;
-const FAKE_GH_DIR = new URL('./fixtures/fake-gh/', import.meta.url).pathname;
+const SCRIPT = fileURLToPath(new URL('../.github/scripts/wait-for-release.sh', import.meta.url));
+const FAKE_GH_DIR = fileURLToPath(new URL('./fixtures/fake-gh/', import.meta.url));
 
 /**
  * scorecard.yml's `gate` job cannot contain a `run:` step next to

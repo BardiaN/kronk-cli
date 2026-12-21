@@ -16,7 +16,7 @@ const SEES = 'stub/Seer-Q4/AGENT';
 const modelList = [{ id: BLIND, has_projection: false }, { id: SEES, has_projection: true }];
 
 async function inTemp(fn) {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'novis-')));
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'novis-')));
   const saved = { ...session };
   session.root = dir;
   session.cwd = dir;

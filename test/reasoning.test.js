@@ -10,9 +10,10 @@ import { config } from '../src/config.js';
 import { forRequest, lastUserIndex } from '../src/reasoning.js';
 import { runTurn } from '../src/agent.js';
 import { compact } from '../src/compact.js';
+import { fileURLToPath } from 'node:url';
 
 const run = promisify(execFile);
-const CLI = new URL('../src/index.js', import.meta.url).pathname;
+const CLI = fileURLToPath(new URL('../src/index.js', import.meta.url));
 const MODEL = 'stub/Other-Q4/AGENT';
 
 /** The conditional the Qwen3.6 template guards its think blocks with. */
@@ -128,7 +129,7 @@ function startStub({ turns = [], template = SUPPORTS } = {}) {
 async function cli(stub, args, { env: extra = {}, rc = null } = {}) {
   const home = mkdtempSync(join(tmpdir(), 'kronk-home-'));
   if (rc) writeFileSync(join(home, '.kronk-cli.json'), JSON.stringify(rc));
-  const env = { ...process.env, KRONK_URL: stub.url, HOME: home, NO_COLOR: '1' };
+  const env = { ...process.env, KRONK_URL: stub.url, HOME: home, USERPROFILE: home, NO_COLOR: '1' };
   delete env.KRONK_MODEL;
   delete env.KRONK_WARM;
   delete env.KRONK_THINKING;

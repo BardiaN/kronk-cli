@@ -7,9 +7,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { parseArgv, suggest, KNOWN } from '../src/argv.js';
+import { fileURLToPath } from 'node:url';
 
 const run = promisify(execFile);
-const CLI = new URL('../src/index.js', import.meta.url).pathname;
+const CLI = fileURLToPath(new URL('../src/index.js', import.meta.url));
 const MODEL = 'stub/Other-Q4/AGENT';
 // Nothing listens here. A usage error must not care.
 const NO_SERVER = 'http://127.0.0.1:9/v1';
@@ -196,10 +197,12 @@ function startStub() {
  * report the exit code instead of throwing: a usage error IS the result here.
  */
 async function cli(args, { url = NO_SERVER, stdin = '' } = {}) {
+  const home = mkdtempSync(join(tmpdir(), 'kronk-home-'));
   const env = {
     ...process.env,
     KRONK_URL: url,
-    HOME: mkdtempSync(join(tmpdir(), 'kronk-home-')),
+    HOME: home,
+    USERPROFILE: home,
     NO_COLOR: '1',
   };
   delete env.KRONK_MODEL;

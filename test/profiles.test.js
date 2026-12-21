@@ -172,7 +172,8 @@ test('speed store: round trip, smoothing, short replies ignored, reset when the 
   recordSpeed('s', 11, usage(20));
   assert.deepEqual(speedFor('s', 11), { tps: 20, ttft: 500, n: 1 }, 're-quantised: started over');
   assert.equal(speedFor('s', 10), null);
-  assert.equal(statSync(join(config.speedDir, 'speed.json')).mode & 0o077, 0, 'private file');
+  // Windows has no POSIX mode bits to check.
+  if (process.platform !== 'win32') assert.equal(statSync(join(config.speedDir, 'speed.json')).mode & 0o077, 0, 'private file');
 });
 
 test('measured speed shows in the profile once a turn has been recorded', async () => {

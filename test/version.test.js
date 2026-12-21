@@ -12,9 +12,10 @@ import { config } from '../src/config.js';
 import { VERSION, parseKronkVersion } from '../src/version.js';
 import { detectInstall, refreshCliUpdate, updateStatus } from '../src/update.js';
 import { banner } from '../src/ui.js';
+import { fileURLToPath } from 'node:url';
 
 const run = promisify(execFile);
-const CLI = new URL('../src/index.js', import.meta.url).pathname;
+const CLI = fileURLToPath(new URL('../src/index.js', import.meta.url));
 
 // ---- one source of the version -------------------------------------------
 
@@ -179,7 +180,7 @@ test.afterEach(() => { process.env.PATH = savedPath; });
 
 // ---- each manager, asked for real ------------------------------------------
 
-test('npm, brew and git each produce their own, distinct upgrade hint', async () => {
+test('npm, brew and git each produce their own, distinct upgrade hint', { skip: process.platform === 'win32' && 'the npm/brew/git stubs are POSIX shell scripts, which Windows cannot spawn by bare name' }, async () => {
   const w = world();
   const { entryPath: gitEntry, install: gitInst } = gitInstall(w.dir);
 
@@ -256,7 +257,7 @@ test('a fresh cache entry is used without spawning anything', () => {
   assert.deepEqual(w.spawned(), [], 'a fresh cache must not spawn anything');
 });
 
-test('an entry older than a day triggers a refresh', async () => {
+test('an entry older than a day triggers a refresh', { skip: process.platform === 'win32' && 'the npm/brew/git stubs are POSIX shell scripts, which Windows cannot spawn by bare name' }, async () => {
   const w = world();
   stub(w.binDir, 'npm', NPM_OK(w.log, '9.9.9'));
   process.env.PATH = w.binDir;

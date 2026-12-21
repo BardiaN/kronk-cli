@@ -72,7 +72,7 @@ test('a task transcript with array content does not throw or inline base64', () 
 });
 
 test('loadImage enforces the root, the size cap and the magic bytes', async () => {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'img-')));
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'img-')));
   const saved = { ...session };
   session.root = dir;
   session.cwd = dir;

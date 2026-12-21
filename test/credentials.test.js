@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 import {
   CREDENTIAL_TOOLS, credentialHint, credentialPaths, declineGrants, grantsNeeded, rememberGrants,
@@ -10,7 +10,7 @@ import {
 } from '../src/tools.js';
 import { config } from '../src/config.js';
 
-const HOME = '/h';
+const HOME = resolve('/h');
 const KEYCHAIN = join(HOME, 'Library', 'Keychains');
 
 /** Run with a known grant/decline state, then put back whatever was there. */
@@ -168,7 +168,7 @@ function withRc(contents, fn) {
 test('always writes sandboxReadable without discarding other keys', () => {
   withRc(JSON.stringify({ model: 'some/model', maxTokens: 4096 }), (file) => {
     withSession({}, () => {
-      const wrote = rememberGrants(['/h/Library/Keychains'], { persist: true, home: '/h' });
+      const wrote = rememberGrants([KEYCHAIN], { persist: true, home: HOME });
       assert.equal(wrote, file);
       const saved = JSON.parse(readFileSync(file, 'utf8'));
       assert.deepEqual(saved.sandboxReadable, ['~/Library/Keychains'], 'stored ~-relative');
@@ -181,7 +181,7 @@ test('always writes sandboxReadable without discarding other keys', () => {
 test('always merges with what is already there, without duplicating', () => {
   withRc(JSON.stringify({ sandboxReadable: ['~/Library/Keychains', '~/.other'] }), (file) => {
     withSession({}, () => {
-      rememberGrants(['/h/Library/Keychains'], { persist: true, home: '/h' });
+      rememberGrants([KEYCHAIN], { persist: true, home: HOME });
       const saved = JSON.parse(readFileSync(file, 'utf8'));
       assert.deepEqual(saved.sandboxReadable, ['~/Library/Keychains', '~/.other']);
     });
@@ -191,7 +191,7 @@ test('always merges with what is already there, without duplicating', () => {
 test('a missing config file is created, not treated as an error', () => {
   withRc(null, (file) => {
     withSession({}, () => {
-      rememberGrants(['/h/Library/Keychains'], { persist: true, home: '/h' });
+      rememberGrants([KEYCHAIN], { persist: true, home: HOME });
       assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).sandboxReadable,
         ['~/Library/Keychains']);
     });

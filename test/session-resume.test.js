@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, basename } from 'node:path';
 import { saveSession, sessionElsewhere, unreadableSessions, dirKey } from '../src/session.js';
 
 const fresh = () => mkdtempSync(join(tmpdir(), 'kronk-resume-'));
@@ -35,7 +35,7 @@ test('corrupt and wrong-shaped session files are listed, good ones are not', () 
   writeFileSync(join(dir, 'bbb-000002.json'), '{ not json');
   writeFileSync(join(dir, 'ccc-000003.json'), '{"id":"ccc-000003"}');
   mkdirSync(join(root, dirKey('/empty')), { recursive: true });
-  assert.deepEqual(unreadableSessions('/p', { root }).map((f) => f.split('/').pop()).sort(), ['bbb-000002.json', 'ccc-000003.json']);
+  assert.deepEqual(unreadableSessions('/p', { root }).map((f) => basename(f)).sort(), ['bbb-000002.json', 'ccc-000003.json']);
   assert.deepEqual(unreadableSessions('/empty', { root }), []);
   assert.deepEqual(unreadableSessions('/none', { root }), []);
 });

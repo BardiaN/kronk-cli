@@ -49,7 +49,7 @@ test('finishing records the report, the step count and an end time', () => {
   assert.ok(Date.parse(saved.endedAt) >= Date.parse(saved.startedAt));
 });
 
-test('the directory and every file in it are the user’s alone', () => {
+test('the directory and every file in it are the user’s alone', { skip: process.platform === 'win32' && 'Windows has no POSIX mode bits' }, () => {
   const run = startRun({ agent: 'explore', prompt: 'look', model: 'small' });
   assert.equal(mode(sessionDir()), 0o700, 'a transcript holds the project’s file contents');
   assert.equal(mode(run.path), 0o600);
